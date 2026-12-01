@@ -1,6 +1,6 @@
 # Moderne RTS: prototype fase 1
 
-Een luchtverdedigingsprototype boven de Noordzee, op ware schaal. Het is fase 1 uit het design document: kun je met radar, SAM's en jagers golven kruisraketten tegenhouden, en is het spannend om je radar aan of uit te zetten?
+Een luchtverdedigingsprototype boven de Noordzee(en later andere plekken), op ware schaal. Het is fase 1 uit het design document: kun je met radar, SAM's en jagers golven kruisraketten tegenhouden, en is het spannend om je radar aan of uit te zetten?
 
 Getest met **Godot 4.7.2**.
 
@@ -91,5 +91,5 @@ Neem bij het exporteren `*.json` op onder Resources > Filters to export non-reso
 - Vijandelijke vliegtuigen en bommenwerpers die de kruisraketten afvuren
 - Echte 3D-modellen in plaats van blokjes, op dezelfde schaal
 - Multiplayer: de simulatie op een server
-
+- iets unieks vinden
 Kaartdata: Natural Earth, publiek domein.
