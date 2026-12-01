@@ -48,6 +48,7 @@ Of in Godot zelf:
 | Rechterklik op een eigen basis | Vliegtuigen landen (vliegbasis), schepen meren aan (haven) |
 | Tab | Volgende eenheid |
 | Esc | Niets geselecteerd |
+| H | De uitleg rechtsonder wegzetten of terugzetten |
 | R | Radar aan/uit voor de hele selectie |
 | F | Camera volgt de selectie |
 | WASD of pijlen | Schuiven |

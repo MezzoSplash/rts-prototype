@@ -103,6 +103,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					camera.follow = selected
 			KEY_TAB:
 				_select_next()
+			KEY_H:
+				if hud:
+					hud.toggle_help()
 			KEY_ESCAPE:
 				_set_selection([])
 			KEY_1:

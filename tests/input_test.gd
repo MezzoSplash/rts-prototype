@@ -111,6 +111,27 @@ func _run() -> void:
 	await tree.process_frame
 	_check(main.selection.is_empty() and not main.hud.panel.visible, "klik op leeg water: niets geselecteerd, paneel weg")
 
+	# 7. H zet de uitleg weg en weer terug
+	_key(KEY_H)
+	await tree.process_frame
+	_check(not main.hud._help.visible, "H zet de uitleg weg")
+	_key(KEY_H)
+	await tree.process_frame
+	_check(main.hud._help.visible, "nog een keer H haalt de uitleg terug")
+
+	# 8. ver uitgezoomd staan niet alle namen over elkaar heen
+	main.camera.focus_on(Geo.to_map(54.1, 4.6), 1000.0)
+	for i in 3:
+		await tree.process_frame
+	var named := 0
+	var shown := 0
+	for u in Sim.units:
+		if u.alive and u.team == Sim.BLUE and u.kind != Unit.Kind.INTERCEPTOR and u.label != null:
+			named += 1
+			if u.label.visible:
+				shown += 1
+	_check(shown < named, "uitgezoomd blijven de namen uit elkaar (%d van %d zichtbaar)" % [shown, named])
+
 	print("--- invoertest: %s ---" % ("alles goed" if failures == 0 else "%d fout" % failures))
 	tree.quit(1 if failures > 0 else 0)
 
