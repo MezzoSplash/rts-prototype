@@ -107,6 +107,10 @@ func _resolve_impact() -> void:
 		if lost_lock:
 			Sim.say("ARM mist %s: de radar stond op tijd uit" % target.display_name, GOOD_COLOR)
 			Sim.effect.emit(pos, Color(0.7, 0.7, 0.7))
+		elif Geo.flat_distance(pos, target.pos) > 5.0:
+			# de radar stond nog aan, maar de eenheid is van het laatste peilpunt weggelopen
+			Sim.say("ARM slaat naast %s in: het doel was al weg" % target.display_name, GOOD_COLOR)
+			Sim.effect.emit(pos, Color(0.7, 0.7, 0.7))
 		elif Sim.rng.randf() < pk:
 			Sim.stats["impacts"] += 1
 			target.destroy("een antiradarraket")

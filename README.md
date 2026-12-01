@@ -44,6 +44,7 @@ Of in Godot zelf:
 | Rechterklik | Selectie verplaatsen (fregat, jagers, AWACS); een groep verdeelt zich rond het punt |
 | Tab | Volgende eenheid |
 | Esc | Niets geselecteerd |
+| H | De uitleg rechtsonder wegzetten of terugzetten |
 | R | Radar aan/uit voor de hele selectie |
 | F | Camera volgt de selectie |
 | WASD of pijlen | Schuiven |

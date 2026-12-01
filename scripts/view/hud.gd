@@ -32,6 +32,15 @@ func _ready() -> void:
 		"1/2/3: tijd x10/x20/x40 (alleen om te testen)",
 		"Lichte ring: radar ziet vliegtuigen   Cyaan ring: radar ziet laagvliegers   Oranje: wapenbereik",
 	])
+	# een donkere plaat achter de uitleg, anders ligt de tekst over de namen op de kaart heen
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.05, 0.09, 0.62)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	_help.add_theme_stylebox_override("normal", sb)
 	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -116,6 +125,47 @@ func _process(_delta: float) -> void:
 	if camera:
 		_scale.km_per_px = camera.km_per_pixel()
 		_scale.queue_redraw()
+	_declutter_labels()
+
+
+## Namen die op het scherm over elkaar heen vallen: de belangrijkste blijft staan, de rest wijkt.
+## De drempel is in kilometers en schaalt mee met de zoom, want de namen houden op het scherm
+## dezelfde grootte. Dit draait na de eenheden (die staan eerder in de boom), dus wat hier
+## verborgen wordt blijft deze frame verborgen.
+func _declutter_labels() -> void:
+	if camera == null:
+		return
+	var gap_km := 95.0 * camera.km_per_pixel()
+	var order: Array[Unit] = []
+	for u in Sim.units:
+		if u.alive and u.label != null and is_instance_valid(u.label) and u.label.visible:
+			order.append(u)
+	order.sort_custom(func(a, b): return _label_rank(a) > _label_rank(b))
+	var kept: Array[Unit] = []
+	for u in order:
+		var clash := false
+		for k in kept:
+			if Geo.flat_distance(u.pos, k.pos) < gap_km:
+				clash = true
+				break
+		if clash:
+			u.label.visible = false
+		else:
+			kept.append(u)
+
+
+## Geselecteerd gaat voor, dan wat kan bewegen, dan de rest.
+func _label_rank(u: Unit) -> int:
+	if u.selected:
+		return 3
+	if u.movable:
+		return 2
+	return 1
+
+
+## H: de uitleg wegzetten als hij in de weg zit.
+func toggle_help() -> void:
+	_help.visible = not _help.visible
 
 
 static func _clock(game_s: float) -> String:

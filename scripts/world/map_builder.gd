@@ -7,6 +7,7 @@ extends RefCounted
 const LAND_COLOR := Color(0.24, 0.27, 0.22)
 const COAST_COLOR := Color(0.62, 0.7, 0.6, 0.9)
 const GRID_COLOR := Color(0.5, 0.65, 0.8, 0.13)
+const BORDER_COLOR := Color(0.62, 0.78, 0.9, 0.55)
 
 
 static func build(parent: Node3D, path: String) -> Dictionary:
@@ -20,6 +21,7 @@ static func build(parent: Node3D, path: String) -> Dictionary:
 	parent.add_child(_land(data["land"]))
 	parent.add_child(_coast(data["coast"]))
 	parent.add_child(_grid(data["half_x_km"], data["half_z_km"]))
+	parent.add_child(_border(data["half_x_km"], data["half_z_km"]))
 	return data
 
 
@@ -60,6 +62,22 @@ static func _coast(lines: Array) -> MeshInstance3D:
 			pts.append(Vector3(l[i + 2], 0.0, l[i + 3]))
 	var mi := Draw.segments(pts, COAST_COLOR, 1)
 	mi.name = "Kust"
+	return mi
+
+
+## De rand van het theater. Het land houdt bij de kaartgrens gewoon op; deze lijn maakt
+## zichtbaar dat dat de uitsnede is en geen fout in de kaart.
+static func _border(half_x: float, half_z: float) -> MeshInstance3D:
+	var pts := PackedVector3Array()
+	var corners: Array[Vector3] = [
+		Vector3(-half_x, 0, -half_z), Vector3(half_x, 0, -half_z),
+		Vector3(half_x, 0, half_z), Vector3(-half_x, 0, half_z),
+	]
+	for i in 4:
+		pts.append(corners[i])
+		pts.append(corners[(i + 1) % 4])
+	var mi := Draw.segments(pts, BORDER_COLOR, 1)
+	mi.name = "Theaterrand"
 	return mi
 
 
