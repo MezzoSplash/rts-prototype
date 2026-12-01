@@ -1,14 +1,26 @@
 class_name RedAI
 extends Node
-## De aanvaller: stuurt golven kruisraketten vanuit het noorden, en vanaf golf 2 ook ARM's
-## die afgaan op radars die aanstaan.
+## De aanvaller: stuurt golven kruisraketten vanuit het noorden, vanaf golf 2 ook ARM's
+## die afgaan op radars die aanstaan, en koppels jagers die op de AWACS jagen.
+##
+## De jagers vinden hun doel zoals echte jagers: met hun passieve sensor zien ze van ver
+## welke radars zenden. Een AWACS die zendt, is dus een baken. Zet je zijn radar uit,
+## dan moeten ze hem met hun eigen radar vinden, en die reikt veel minder ver.
 
 const FIRST_WAVE_S := 600.0      ## eerste golf na 10 minuten speltijd (30 s echt bij x20)
 const WAVE_INTERVAL_S := 1800.0  ## daarna elke 30 minuten speltijd (90 s echt)
+const FIGHTER_ENDURANCE_S := 5400.0  ## 90 minuten speltijd in de lucht, dan terug (brandstof)
+const PATROL_LAT := 56.4         ## waar de jagers wachten als ze niets zien
+const PATROL_LON := 3.8
+const CHASE_FIGHTERS_KM := 200.0 ## blauwe jagers achterna tot deze afstand; de AWACS altijd
 
 var wave := 0
 var next_wave_time := FIRST_WAVE_S
+var fighters_sent := 0
 var _queue: Array = []           ## [lanceertijd, Callable]
+var _fighters: Array[Unit] = []
+var _leave_time := {}            ## { jager: speltijd waarop hij terug moet }
+var _exit := {}                  ## { jager: punt waar hij de kaart verlaat }
 
 
 func _ready() -> void:
@@ -26,12 +38,14 @@ func _on_tick() -> void:
 	while not _queue.is_empty() and _queue[0][0] <= Sim.game_time:
 		var item: Array = _queue.pop_front()
 		(item[1] as Callable).call()
+	_steer_fighters()
 
 
 func _plan_wave() -> void:
 	wave += 1
 	var cruise := mini(2 + 2 * wave, 20)
 	var arms := clampi(wave - 1, 0, 6)
+	var pairs := clampi(wave / 2, 0, 3)  # golf 2-3: één koppel, 4-5: twee, 6 en later: drie
 	var t := Sim.game_time
 	for i in cruise:
 		t += Sim.rng.randf_range(20.0, 60.0)  # gespreid lanceren
@@ -39,6 +53,9 @@ func _plan_wave() -> void:
 	for i in arms:
 		# ARM's vertrekken iets eerder, zodat ze tegelijk met de kruisraketten aankomen
 		_queue.append([Sim.game_time + Sim.rng.randf_range(300.0, 500.0), _launch_arm])
+	for i in pairs:
+		# jagers gaan voorop: eerst de AWACS weg, dan zien de verdedigers de kruisraketten pas laat
+		_queue.append([Sim.game_time + i * 90.0, _launch_fighters])
 	_queue.sort_custom(func(a, b): return a[0] < b[0])
 	Sim.say("Golf %d is gelanceerd" % wave, Color(1.0, 0.75, 0.4))
 
@@ -75,3 +92,65 @@ func _launch_arm() -> void:
 		return  # niets om op af te gaan
 	var target: Unit = emitters[Sim.rng.randi() % emitters.size()]
 	Sim.add_unit(UnitFactory.arm(_launch_point(12.0), target))
+
+
+func _launch_fighters() -> void:
+	fighters_sent += 1
+	var from := Geo.to_map(60.4, Sim.rng.randf_range(1.5, 6.0), 10.0)
+	var f := UnitFactory.red_fighters("Rood koppel %d" % fighters_sent, from)
+	Sim.add_unit(f)
+	_fighters.append(f)
+	_leave_time[f] = Sim.game_time + FIGHTER_ENDURANCE_S
+	_exit[f] = from
+
+
+## Elke stap: wie jaagt waarop, wie wacht, en wie naar huis gaat.
+func _steer_fighters() -> void:
+	var keep: Array[Unit] = []
+	for f in _fighters:
+		if not is_instance_valid(f) or not f.alive:
+			_leave_time.erase(f)
+			_exit.erase(f)
+			continue
+		keep.append(f)
+		if f.ammo <= 0 or Sim.game_time >= _leave_time[f]:
+			_go_home(f)
+			continue
+		var target := _pick_target(f)
+		if target != null:
+			# naar het doel en er dan op 35 km omheen cirkelen: ruim binnen het wapenbereik van 80 km
+			f.destination = Vector3(target.pos.x, f.cruise_alt_km, target.pos.z)
+			f.loiter_radius_km = 35.0
+		else:
+			f.destination = Geo.to_map(PATROL_LAT, PATROL_LON, f.cruise_alt_km)
+			f.loiter_radius_km = 40.0
+	_fighters = keep
+
+
+## Raketten of brandstof op: terug naar het noorden en van de kaart af.
+func _go_home(f: Unit) -> void:
+	var exit: Vector3 = _exit[f]
+	f.loiter_radius_km = 0.0
+	f.destination = exit
+	if Geo.flat_distance(f.pos, exit) < 5.0:
+		f.alive = false  # terug boven eigen gebied; telt niet als neergeschoten
+
+
+## De AWACS gaat voor, waar hij ook is, zolang de jagers weten waar hij is.
+## Blauwe jagers alleen als ze dichtbij zijn. Ze kennen alleen wat in hun eigen beeld staat.
+func _pick_target(f: Unit) -> Unit:
+	var best: Unit = null
+	var best_score := INF
+	for t in Sim.contacts[Sim.RED]:
+		if not is_instance_valid(t) or not t.alive or not t.is_aircraft():
+			continue
+		var d := Geo.flat_distance(f.pos, t.pos)
+		var score := d
+		if t.kind == Unit.Kind.AWACS:
+			score -= 1000.0
+		elif d > CHASE_FIGHTERS_KM:
+			continue
+		if score < best_score:
+			best_score = score
+			best = t
+	return best

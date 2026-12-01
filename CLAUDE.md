@@ -20,7 +20,9 @@ Het volledige ontwerp staat in `docs/design-document.md`. De levende versie staa
 
 ## Huidige stand: fase 1-prototype
 
-Luchtverdediging boven de Noordzee. Blauw (speler) verdedigt drie bases aan de Nederlandse kust met een EWR, twee SAM's, een fregat, een AWACS en twee koppels jagers. Rood stuurt elke 90 echte seconden een groter wordende golf kruisraketten uit het noorden, vanaf golf 2 met ARM's. De poort voor fase 2: voelt radar aan/uit spannend?
+Luchtverdediging boven de Noordzee. Blauw (speler) verdedigt drie bases aan de Nederlandse kust met een EWR, twee SAM's, een fregat, een AWACS en twee koppels jagers. Rood stuurt elke 90 echte seconden een groter wordende golf kruisraketten uit het noorden. Vanaf golf 2 komen er ARM's en koppels jagers mee die op de AWACS jagen. De poort voor fase 2: voelt radar aan/uit spannend?
+
+Besturing: klik of sleep een box om te selecteren, Shift om toe te voegen, rechterklik om de selectie te sturen, R voor de radar van de hele selectie. Linksonder staat een infopaneel met een draaiend model, sensoren, bewapening en huidig doel. Vijandelijke contacten kun je aanklikken; het paneel toont dan alleen wat blauw weet.
 
 ## Techniek
 
@@ -30,24 +32,33 @@ Luchtverdediging boven de Noordzee. Blauw (speler) verdedigt drie bases aan de N
 - Simulatie los van beeld: `Sim` (autoload) rekent 10 stappen per echte seconde; het beeld interpoleert tussen `prev_pos` en `pos`. Simulatiecode raakt geen beeld aan, zodat hij later op een server kan draaien (gekozen netcode: server simuleert, geen lockstep, vanwege eerlijke fog of war).
 - Radarhorizon met het 4/3-aardemodel: `d = 4,12 x (sqrt(h1) + sqrt(h2))`, hoogtes in meters.
 - Drie niveaus van zicht: 1 = contact (EWR), 2 = geïdentificeerd (AWACS), 3 = vuurklaar (SAM, fregat, jagers). Alleen op niveau 3 schieten; sporen worden gedeeld (datalink).
+- Passieve sensor (`passive_range_km`, nu alleen rode jagers): ziet zendende radars van de tegenstander op niveau 1. Daarmee vinden rode jagers een AWACS die zendt. Elke sensor houdt in `tracks` bij wat hij deze stap ziet; het infopaneel leest dat uit.
+- Een koppel jagers heeft `health` 2: elke treffer kost één toestel. Onderscheppers van rood zijn altijd zichtbaar voor blauw (raketwaarschuwing).
+- De rode AI (`scripts/ai/red_ai.gd`) stuurt de jagers: AWACS eerst, blauwe jagers binnen 200 km, anders wachten boven de Noordzee; na 90 minuten speltijd of zonder raketten terug naar het noorden.
 - Alle eenheidsgetallen staan in `scripts/units/unit_factory.gd`.
 - Kaartdata: Natural Earth (publiek domein), omgezet naar `data/noordzee.json`.
 
 ## Werkwijze
 
 - De maker praat Nederlands; schrijf commentaar, teksten in het spel en uitleg in het Nederlands.
-- Na een wijziging: draai de autotest en kijk naar fouten.
+- Na een wijziging: draai de autotest en kijk naar fouten. Raak je besturing of HUD aan, draai dan ook de invoertest en bekijk een schermafbeelding.
+- Godot heeft hier geen geluidskaart nodig; de melding `ERR_CANT_OPEN` over ALSA kun je negeren.
 
 ```
-godot --headless --path . -- --autotest
+godot --headless --path . -- --autotest            # zonder speler
+godot --headless --path . -- --autotest --slim     # AWACS-radar uit bij vijandelijke jagers in de buurt
+godot --path . -- --inputtest                      # klikken, slepen, Shift, rechterklik, R (venster nodig; in een container: xvfb-run)
 godot --path . -- --shot=shot.png --warmup=3030 --cam=54.1,4.4,180 --select="Fregat Noord"
 ```
 
+Een nieuwe kloon eerst importeren (`godot --headless --path . --import`), anders kent Godot de klassenamen nog niet.
+
 ## Volgende stappen
 
+- Rode jagers laten uitwijken voor bekende (zendende) SAM's, zodat een SAM met de radar uit een hinderlaag wordt
+- Staande orders (vuren vrij/vast, radar alleen bij contact) en missies voor blauwe jagers
 - Schepen om land heen laten varen
-- Brandstof voor vliegtuigen
-- Vijandelijke vliegtuigen en bommenwerpers die de kruisraketten afvuren
-- Staande orders (vuren vrij/vast, radar alleen bij contact)
+- Brandstof voor blauwe vliegtuigen
+- Bommenwerpers die de kruisraketten afvuren
 - Echte 3D-modellen op dezelfde schaal
 - Daarna fase 2: stuk Noordzee, 1 tegen 1 online, basis bouwen

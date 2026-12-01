@@ -22,7 +22,7 @@ var world: Node3D
 var units: Array[Unit] = []
 var contacts: Array[Dictionary] = [{}, {}]   ## per team: { Unit: kwaliteit 1..3 }
 var engaged := {}                ## { doel: aantal onderscheppers onderweg }
-var stats := {"intercepted": 0, "impacts": 0, "lost": 0, "fired": 0, "missed": 0}
+var stats := {"intercepted": 0, "impacts": 0, "lost": 0, "fired": 0, "missed": 0, "kills": 0}
 var rng := RandomNumberGenerator.new()
 
 var _accum := 0.0
@@ -88,19 +88,38 @@ func tick(dt: float) -> void:
 func _update_sensors() -> void:
 	var seen: Array[Dictionary] = [{}, {}]
 	for s in units:
-		if not s.alive or not s.emitting or s.radar_range_km <= 0.0:
+		s.tracks.clear()
+	for s in units:
+		if not s.alive:
 			continue
 		var c: Dictionary = seen[s.team]
 		var antenna := s.antenna_m + s.pos.y * 1000.0
-		for t in units:
-			if not t.alive or t.team == s.team or t.kind == Unit.Kind.INTERCEPTOR:
-				continue
-			var d := Geo.flat_distance(s.pos, t.pos)
-			if d > s.radar_range_km * t.detect_factor:
-				continue
-			if d > Geo.radar_horizon_km(antenna, maxf(t.pos.y * 1000.0, t.height_m)):
-				continue
-			c[t] = maxi(c.get(t, 0), s.radar_quality)
+		# actieve radar: ziet alles binnen bereik en boven de radarhorizon, maar alleen als hij zendt
+		if s.emitting and s.radar_range_km > 0.0:
+			for t in units:
+				if not t.alive or t.team == s.team or t.kind == Unit.Kind.INTERCEPTOR:
+					continue
+				var d := Geo.flat_distance(s.pos, t.pos)
+				if d > s.radar_range_km * t.detect_factor:
+					continue
+				if d > Geo.radar_horizon_km(antenna, maxf(t.pos.y * 1000.0, t.height_m)):
+					continue
+				c[t] = maxi(c.get(t, 0), s.radar_quality)
+				s.tracks.append(t)
+		# passieve sensor: ziet alleen radars die zenden, en alleen dat er iets is (niveau 1)
+		if s.passive_range_km > 0.0:
+			for t in units:
+				if not t.alive or t.team == s.team or not t.emitting or t.radar_range_km <= 0.0:
+					continue
+				var d := Geo.flat_distance(s.pos, t.pos)
+				if d > s.passive_range_km:
+					continue
+				var emitter_m := maxf(t.pos.y * 1000.0 + t.antenna_m, t.height_m)
+				if d > Geo.radar_horizon_km(antenna, emitter_m):
+					continue
+				c[t] = maxi(c.get(t, 0), 1)
+				if not t in s.tracks:
+					s.tracks.append(t)
 	contacts = seen
 	_announce_new_threats()
 
@@ -114,7 +133,23 @@ func _announce_new_threats() -> void:
 			_announced[t] = true
 			var m := t as Missile
 			var target_name: String = m.target.display_name if is_instance_valid(m.target) else "?"
-			say("ARM op grote hoogte, vliegt op de radar van %s af" % target_name, Color(1.0, 0.6, 0.2))
+			say("ARM op grote hoogte, vliegt op de radar van %s af" % target_name, Unit.WARN_COLOR)
+		elif t.kind == Unit.Kind.FIGHTER and q >= 2:
+			_announced[t] = true
+			say(_fighter_warning(t), Unit.WARN_COLOR)
+
+
+## Waarschuwing met aftelling: hoe ver de vijandelijke jagers van de AWACS zijn en hoe snel ze er kunnen zijn.
+func _fighter_warning(t: Unit) -> String:
+	var awacs: Unit = null
+	for u in units:
+		if u.alive and u.team == BLUE and u.kind == Unit.Kind.AWACS:
+			awacs = u
+	if awacs == null:
+		return "Vijandelijke jagers gezien: %s" % t.display_name
+	var d := Geo.flat_distance(t.pos, awacs.pos)
+	var real_s := d / t.speed_kmh * 3600.0 / time_factor
+	return "Vijandelijke jagers (%s) op %d km van de AWACS, daar over ~%d s" % [t.display_name, int(d), int(real_s)]
 
 
 func _update_engaged() -> void:

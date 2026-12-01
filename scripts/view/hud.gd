@@ -1,10 +1,12 @@
 class_name Hud
 extends CanvasLayer
-## Schermteksten: tijd, golven, score, geselecteerde eenheid, berichten, uitleg en een schaalbalk.
+## Schermteksten: tijd, golven, score, het infopaneel, berichten, uitleg, de sleepbox en een schaalbalk.
 
 var camera: RtsCamera
 var red_ai: RedAI
 var main  ## Main-node, voor de selectie
+var select_box: SelectBox
+var panel: UnitPanel
 
 var _top: Label
 var _info: Label
@@ -19,12 +21,13 @@ func _ready() -> void:
 	_info = _label(16)
 	_info.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	_info.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_info.text = "Klik op een eenheid, of sleep een box om er meer te kiezen"
 	_help = _label(14)
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_help.modulate = Color(1, 1, 1, 0.75)
 	_help.text = "\n".join([
-		"Linkerklik: selecteren   Rechterklik: verplaatsen   Tab: volgende eenheid",
-		"R: radar aan/uit   F: camera volgt selectie",
+		"Linkerklik: selecteren   Slepen: box   Shift: erbij   Rechterklik: verplaatsen",
+		"R: radar aan/uit   F: camera volgt   Tab: volgende   Esc: niets geselecteerd",
 		"WASD of pijlen: schuiven   Q/E: draaien   Muiswiel: zoomen   Middelste knop: slepen",
 		"1/2/3: tijd x10/x20/x40 (alleen om te testen)",
 		"Lichte ring: radar ziet vliegtuigen   Cyaan ring: radar ziet laagvliegers   Oranje: wapenbereik",
@@ -42,6 +45,24 @@ func _ready() -> void:
 	_log_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_log_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(_log_box)
+
+	# het infopaneel staat linksonder en groeit naar boven mee met de inhoud
+	var dock := VBoxContainer.new()
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock.alignment = BoxContainer.ALIGNMENT_END
+	dock.anchor_top = 0.0
+	dock.anchor_bottom = 1.0
+	dock.offset_left = 16
+	dock.offset_right = 16 + UnitPanel.WIDTH
+	dock.offset_top = 70
+	dock.offset_bottom = -16
+	add_child(dock)
+	panel = UnitPanel.new()
+	panel.main = main
+	dock.add_child(panel)
+
+	select_box = SelectBox.new()
+	add_child(select_box)
 
 	_scale = ScaleBar.new()
 	_scale.anchor_left = 0.5
@@ -88,11 +109,10 @@ func _process(_delta: float) -> void:
 	var next := ""
 	if red_ai:
 		next = "   Golf %d   volgende golf over %s" % [red_ai.wave, _real_seconds(red_ai.seconds_to_next_wave())]
-	_top.text = "Speltijd %s   Tijd x%d%s\nOnderschept %d   Gemist %d   Inslagen %d   Eigen verliezen %d" % [
+	_top.text = "Speltijd %s   Tijd x%d%s\nOnderschept %d   Gemist %d   Inslagen %d   Rode jagers neer %d   Eigen verliezen %d" % [
 		_clock(Sim.game_time), int(Sim.time_factor), next,
-		s["intercepted"], s["missed"], s["impacts"], s["lost"]]
-	var sel: Unit = main.selected if main else null
-	_info.text = sel.info_text() if sel != null and is_instance_valid(sel) and sel.alive else "Klik op een blauwe eenheid"
+		s["intercepted"], s["missed"], s["impacts"], s["kills"], s["lost"]]
+	_info.visible = not panel.visible
 	if camera:
 		_scale.km_per_px = camera.km_per_pixel()
 		_scale.queue_redraw()

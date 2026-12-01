@@ -2,13 +2,20 @@ extends Node3D
 ## Zet alles neer en verwerkt de invoer van de speler.
 ## Start met:  godot --path .            (spelen)
 ##             godot --headless --path . -- --autotest   (simulatie draaien zonder beeld en uitslag printen)
+##             godot --path . -- --inputtest             (besturing testen met nagemaakte muisklikken)
 
 const MAP_PATH := "res://data/noordzee.json"
 
 var camera: RtsCamera
 var hud: Hud
 var red_ai: RedAI
-var selected: Unit = null
+var selection: Array[Unit] = []   ## alles wat geselecteerd is
+var selected: Unit = null          ## de eerste daarvan; die staat in het infopaneel
+
+const DRAG_PX := 6.0               ## pas na zoveel pixels slepen wordt een klik een box
+var _pressing := false
+var _box_active := false
+var _press_pos := Vector2.ZERO
 
 # alleen voor schermafbeeldingen vanaf de opdrachtregel (zie README)
 var _shot_path := ""
@@ -41,6 +48,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--autotest" in args:
 		_run_autotest.call_deferred()
+	elif "--inputtest" in args:
+		add_child(load("res://tests/input_test.gd").new())
 	elif _parse_shot_args(args):
 		_take_shot.call_deferred()
 
@@ -63,28 +72,32 @@ func _setup_environment() -> void:
 
 
 func _process(_delta: float) -> void:
-	if selected != null and (not is_instance_valid(selected) or not selected.alive):
-		selected = null
+	_prune_selection()
 
+
+# ------------------------------------------------------------------ invoer
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.is_pressed():
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_select(_unit_at(mb.position))
+			# klikken of slepen: dat weten we pas bij loslaten (zie _input)
+			_pressing = true
+			_box_active = false
+			_press_pos = mb.position
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_order_move(mb.position)
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
 		match (event as InputEventKey).keycode:
 			KEY_R:
-				if selected and selected.radar_range_km > 0.0:
-					selected.emitting = not selected.emitting
-					Sim.say("%s: radar %s" % [selected.display_name, "aan" if selected.emitting else "uit"])
+				_toggle_radar()
 			KEY_F:
 				if selected:
 					camera.follow = selected
 			KEY_TAB:
 				_select_next()
+			KEY_ESCAPE:
+				_set_selection([])
 			KEY_1:
 				Sim.time_factor = 10.0
 			KEY_2:
@@ -93,12 +106,112 @@ func _unhandled_input(event: InputEvent) -> void:
 				Sim.time_factor = 40.0
 
 
-func _select(u: Unit) -> void:
-	if selected and is_instance_valid(selected):
-		selected.selected = false
-	selected = u
-	if selected:
-		selected.selected = true
+## Slepen en loslaten volgen we hier, ook als de muis boven het paneel komt.
+func _input(event: InputEvent) -> void:
+	if not _pressing:
+		return
+	if event is InputEventMouseMotion:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			# losgelaten buiten het venster: box laten vallen
+			_pressing = false
+			_box_active = false
+			hud.select_box.show_rect(Rect2())
+			return
+		var p := (event as InputEventMouseMotion).position
+		if not _box_active and p.distance_to(_press_pos) > DRAG_PX:
+			_box_active = true
+		if _box_active:
+			hud.select_box.show_rect(Rect2(_press_pos, Vector2.ZERO).expand(p))
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT or mb.pressed:
+			return
+		_pressing = false
+		if _box_active:
+			_box_select(hud.select_box.rect, mb.shift_pressed)
+			hud.select_box.show_rect(Rect2())
+			_box_active = false
+		else:
+			_click_select(mb.position, mb.shift_pressed)
+
+
+# ------------------------------------------------------------------ selectie
+
+## Nieuwe selectie. De eerste (of primary) staat in het infopaneel.
+func _set_selection(list: Array, primary: Unit = null) -> void:
+	for u in selection:
+		if is_instance_valid(u):
+			u.selected = false
+	selection.clear()
+	for u in list:
+		if u != null and is_instance_valid(u) and not u in selection:
+			selection.append(u)
+			u.selected = true
+	if primary != null and primary in selection:
+		selected = primary
+	else:
+		selected = selection[0] if not selection.is_empty() else null
+
+
+## Vanuit het infopaneel: een andere eenheid uit de groep bovenaan zetten.
+func set_primary(u: Unit) -> void:
+	if u in selection:
+		selected = u
+
+
+func _click_select(screen: Vector2, additive: bool) -> void:
+	var u := _unit_at(screen)
+	if not additive:
+		_set_selection([u] if u != null else [])
+		return
+	# Shift-klik: eigen eenheid toevoegen of weer weghalen
+	if u == null or u.team != Sim.BLUE or _has_enemy_selected():
+		return
+	var list := selection.duplicate()
+	if u in list:
+		list.erase(u)
+	else:
+		list.append(u)
+	_set_selection(list, u if u in list else selected)
+
+
+## Alle eigen eenheden in de box. Bases alleen als er verder niets in zit.
+func _box_select(rect: Rect2, additive: bool) -> void:
+	var picked: Array[Unit] = []
+	var bases: Array[Unit] = []
+	for u in Sim.units:
+		if not u.alive or u.team != Sim.BLUE or u.kind == Unit.Kind.INTERCEPTOR:
+			continue
+		if camera.is_position_behind(u.global_position):
+			continue
+		if rect.has_point(camera.unproject_position(u.global_position)):
+			(bases if u.kind == Unit.Kind.BASE else picked).append(u)
+	if picked.is_empty():
+		picked = bases
+	# wat kan bewegen vooraan: dat wil je meestal sturen, dus dat staat in het paneel
+	var movers := picked.filter(func(u): return u.movable)
+	var others := picked.filter(func(u): return not u.movable)
+	picked = movers + others
+	if additive and not _has_enemy_selected():
+		var list := selection.duplicate()
+		list.append_array(picked)
+		_set_selection(list, selected)
+	else:
+		_set_selection(picked)
+
+
+func _has_enemy_selected() -> bool:
+	return selected != null and selected.team != Sim.BLUE
+
+
+## Haal weg wat niet meer bestaat, en vijanden die je radar kwijt is.
+func _prune_selection() -> void:
+	var keep: Array[Unit] = []
+	for u in selection:
+		if is_instance_valid(u) and u.alive and Sim.quality(Sim.BLUE, u) > 0:
+			keep.append(u)
+	if keep.size() != selection.size():
+		_set_selection(keep, selected if selected in keep else null)
 
 
 func _select_next() -> void:
@@ -109,28 +222,67 @@ func _select_next() -> void:
 	if own.is_empty():
 		return
 	var i := own.find(selected)
-	_select(own[(i + 1) % own.size()])
+	_set_selection([own[(i + 1) % own.size()]])
 	camera.focus_on(selected.position)
 
 
-## De dichtstbijzijnde eigen eenheid onder de muis (binnen 24 pixels).
+## De dichtstbijzijnde eenheid onder de muis (binnen 24 pixels). Eigen eenheden gaan voor;
+## anders een vijandelijk contact dat je radar ziet, om te bekijken wat je ervan weet.
 func _unit_at(screen: Vector2) -> Unit:
 	var best: Unit = null
 	var best_d := 24.0
-	for u in Sim.units:
-		if not u.alive or u.team != Sim.BLUE or u.kind == Unit.Kind.INTERCEPTOR:
-			continue
-		if camera.is_position_behind(u.global_position):
-			continue
-		var d := camera.unproject_position(u.global_position).distance_to(screen)
-		if d < best_d:
-			best_d = d
-			best = u
-	return best
+	for own_pass in [true, false]:
+		for u in Sim.units:
+			if not u.alive or u.kind == Unit.Kind.INTERCEPTOR or (u.team == Sim.BLUE) != own_pass:
+				continue
+			if not own_pass and Sim.quality(Sim.BLUE, u) == 0:
+				continue
+			if camera.is_position_behind(u.global_position):
+				continue
+			var d := camera.unproject_position(u.global_position).distance_to(screen)
+			if d < best_d:
+				best_d = d
+				best = u
+		if best != null:
+			return best
+	return null
 
 
+func _own_selection() -> Array[Unit]:
+	var out: Array[Unit] = []
+	for u in selection:
+		if u.team == Sim.BLUE:
+			out.append(u)
+	return out
+
+
+# ------------------------------------------------------------------ orders
+
+## R: radar aan of uit voor de hele selectie. Allemaal dezelfde kant op, volgens de eerste met een radar.
+func _toggle_radar() -> void:
+	var radars: Array[Unit] = []
+	for u in _own_selection():
+		if u.radar_range_km > 0.0:
+			radars.append(u)
+	if radars.is_empty():
+		return
+	var lead: Unit = selected if selected in radars else radars[0]
+	var on := not lead.emitting
+	for u in radars:
+		u.emitting = on
+	if radars.size() == 1:
+		Sim.say("%s: radar %s" % [lead.display_name, "aan" if on else "uit"])
+	else:
+		Sim.say("%d radars %s" % [radars.size(), "aan" if on else "uit"])
+
+
+## Rechterklik: alles wat kan bewegen gaat erheen. Een groep verdeelt zich rond het punt.
 func _order_move(screen: Vector2) -> void:
-	if selected == null or not selected.movable:
+	var movers: Array[Unit] = []
+	for u in _own_selection():
+		if u.movable:
+			movers.append(u)
+	if movers.is_empty():
 		return
 	var from := camera.project_ray_origin(screen)
 	var dir := camera.project_ray_normal(screen)
@@ -140,7 +292,12 @@ func _order_move(screen: Vector2) -> void:
 	if t < 0.0:
 		return
 	var p := from + dir * t
-	selected.destination = Vector3(p.x, selected.cruise_alt_km, p.z)
+	var n := movers.size()
+	var spread := 0.0 if n == 1 else 6.0 * sqrt(float(n))  # km
+	for i in n:
+		var a := TAU * i / n
+		var u := movers[i]
+		u.destination = Vector3(p.x + cos(a) * spread, u.cruise_alt_km, p.z + sin(a) * spread)
 	_on_effect(Vector3(p.x, 0.0, p.z), Unit.SELECT_COLOR)
 
 
@@ -166,10 +323,18 @@ func _on_effect(at: Vector3, color: Color) -> void:
 func _run_autotest() -> void:
 	Sim.running = false
 	Sim.event_message.connect(func(text, _c): print("[%s] %s" % [Hud._clock(Sim.game_time), text]))
+	var slim := "--slim" in OS.get_cmdline_user_args()
+	if slim:
+		print("slimme speler: AWACS-radar uit zolang er vijandelijke jagers binnen 300 km zijn")
 	var first_seen := {}
+	var awacs_lost_at := -1.0
 	var dt := 2.0
 	for i in 5400:  # 3 uur speltijd
+		if slim:
+			_slim_awacs()
 		Sim.tick(dt)
+		if awacs_lost_at < 0.0 and _find_own(Unit.Kind.AWACS) == null:
+			awacs_lost_at = Sim.game_time
 		for t in Sim.contacts[Sim.BLUE]:
 			if not first_seen.has(t) and t.kind == Unit.Kind.CRUISE_MISSILE:
 				var m := t as Missile
@@ -177,7 +342,7 @@ func _run_autotest() -> void:
 	var dists: Array = first_seen.values()
 	dists.sort()
 	print("--- autotest klaar ---")
-	print("speltijd: %s, golven: %d" % [Hud._clock(Sim.game_time), red_ai.wave])
+	print("speltijd: %s, golven: %d, rode koppels: %d" % [Hud._clock(Sim.game_time), red_ai.wave, red_ai.fighters_sent])
 	print("stats: ", Sim.stats)
 	if not dists.is_empty():
 		print("kruisraketten eerst gezien op %d tot %d km van hun doel (mediaan %d km)" % [
@@ -187,11 +352,47 @@ func _run_autotest() -> void:
 		if u.team == Sim.BLUE and u.kind != Unit.Kind.INTERCEPTOR:
 			alive_blue.append(u.display_name)
 	print("nog over: ", ", ".join(alive_blue))
+	print("AWACS: ", "verloren om %s" % Hud._clock(awacs_lost_at) if awacs_lost_at >= 0.0 else "overleefd")
 	get_tree().quit()
+
+
+## Wat een oplettende speler zou doen: de AWACS laten zwijgen als er jagers in de buurt zijn,
+## en pas 10 minuten speltijd (30 s echt) na de laatste melding weer aanzetten.
+var _slim_quiet_until := 0.0
+
+func _slim_awacs() -> void:
+	var awacs := _find_own(Unit.Kind.AWACS)
+	if awacs == null:
+		return
+	for t in Sim.contacts[Sim.BLUE]:
+		if is_instance_valid(t) and t.alive and t.kind == Unit.Kind.FIGHTER \
+				and Geo.flat_distance(t.pos, awacs.pos) < 300.0:
+			_slim_quiet_until = Sim.game_time + 600.0
+	var on := Sim.game_time >= _slim_quiet_until
+	if awacs.emitting != on:
+		awacs.emitting = on
+		Sim.say("AWACS: radar %s" % ("aan" if on else "uit"))
+
+
+func _find_own(k: Unit.Kind) -> Unit:
+	for u in Sim.units:
+		if u.alive and u.team == Sim.BLUE and u.kind == k:
+			return u
+	return null
 
 
 # ------------------------------------------------------------------ schermafbeelding zonder spelen
 # godot --path . -- --shot=uit.png --warmup=3300 --cam=54.2,4.6,700 --select="Fregat Noord"
+#   --select="A,B"          meerdere eenheden selecteren (de eerste staat in het paneel)
+#   --follow                camera volgt de eerste geselecteerde
+#   --box=x1,y1,x2,y2       een sleepbox in schermpixels: selecteert wat erin valt en tekent hem
+#   --slim                  de AWACS-regel van de autotest ook hier toepassen tijdens het opwarmen
+#   --move=x,y --after=s    rechterklik op dat schermpunt voor de selectie, dan s seconden speltijd verder
+
+var _shot_follow := false
+var _shot_box := Rect2()
+var _shot_move = null
+var _shot_after := 0.0
 
 func _parse_shot_args(args: PackedStringArray) -> bool:
 	for a in args:
@@ -201,6 +402,16 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 			_shot_warmup = a.substr(9).to_float()
 		elif a.begins_with("--select="):
 			_shot_select = a.substr(9)
+		elif a == "--follow":
+			_shot_follow = true
+		elif a.begins_with("--move="):
+			var m := a.substr(7).split(",")
+			_shot_move = Vector2(m[0].to_float(), m[1].to_float())
+		elif a.begins_with("--after="):
+			_shot_after = a.substr(8).to_float()
+		elif a.begins_with("--box="):
+			var b := a.substr(6).split(",")
+			_shot_box = Rect2(b[0].to_float(), b[1].to_float(), 0, 0).expand(Vector2(b[2].to_float(), b[3].to_float()))
 		elif a.begins_with("--cam="):
 			var p := a.substr(6).split(",")
 			camera.focus_on(Geo.to_map(p[0].to_float(), p[1].to_float()), p[2].to_float())
@@ -211,17 +422,37 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 
 func _take_shot() -> void:
 	Sim.running = false
+	var slim := "--slim" in OS.get_cmdline_user_args()
 	for i in int(_shot_warmup / 2.0):
+		if slim:
+			_slim_awacs()
 		Sim.tick(2.0)
 	Sim.alpha = 1.0
+	await get_tree().process_frame
 	if _shot_select != "":
-		for u in Sim.units:
-			if u.display_name == _shot_select:
-				_select(u)
-				camera.follow = u
-	for i in 12:
+		var names := _shot_select.split(",")
+		var picked: Array[Unit] = []
+		for n in names:
+			for u in Sim.units:
+				if u.alive and u.display_name == n.strip_edges() and not u in picked:
+					picked.append(u)
+					break
+		_set_selection(picked)
+		if (_shot_follow or names.size() == 1) and selected:
+			camera.follow = selected
+	for i in 4:
+		await get_tree().process_frame
+	if _shot_box.size != Vector2.ZERO:
+		_box_select(_shot_box, false)
+		hud.select_box.show_rect(_shot_box)
+	if _shot_move != null:
+		_order_move(_shot_move)
+		for i in int(_shot_after / 2.0):
+			Sim.tick(2.0)
+		Sim.alpha = 1.0
+	for i in 10:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_shot_path)
-	print("schermafbeelding: ", _shot_path)
+	print("schermafbeelding: ", _shot_path, "  selectie: ", ", ".join(selection.map(func(u): return u.display_name)))
 	get_tree().quit()

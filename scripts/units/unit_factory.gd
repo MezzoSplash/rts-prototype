@@ -30,6 +30,7 @@ static func sam(name: String, lat: float, lon: float) -> Unit:
 	u.antenna_m = 20.0         # radar op een mast
 	u.radar_quality = 3        # vuurleidingsradar
 	u.emitting = true
+	u.weapon_name = "Luchtdoelraketten, middellange afstand"
 	u.weapon_range_km = 120.0
 	u.ammo = 8
 	u.max_ammo = 8
@@ -48,6 +49,7 @@ static func frigate(name: String, lat: float, lon: float) -> Unit:
 	u.antenna_m = 25.0
 	u.radar_quality = 3
 	u.emitting = true
+	u.weapon_name = "Luchtdoelraketten voor vlootverdediging"
 	u.weapon_range_km = 150.0
 	u.ammo = 32
 	u.max_ammo = 32
@@ -68,6 +70,7 @@ static func fighters(name: String, lat: float, lon: float, home_base: Unit) -> U
 	u.antenna_m = 0.0
 	u.radar_quality = 3
 	u.emitting = true
+	u.weapon_name = "Lucht-luchtraketten, middellange afstand"
 	u.weapon_range_km = 80.0
 	u.ammo = 6
 	u.max_ammo = 6
@@ -80,7 +83,36 @@ static func fighters(name: String, lat: float, lon: float, home_base: Unit) -> U
 	u.loiter_radius_km = 15.0
 	u.home = home_base
 	u.destination = u.pos
-	u.model_size_km = 0.02
+	u.health = 2               # twee toestellen; elke treffer kost er één
+	u.max_health = 2
+	u.hit_factor = 0.8         # wendbaar: iets lastiger te raken dan een AWACS
+	u.model_size_km = 0.019
+	return u
+
+
+## Rode jagers: zelfde soort toestel, maar met een passieve sensor die zendende radars
+## van ver oppikt. Zo vinden ze een AWACS die zendt; staat zijn radar uit, dan moeten ze hem zelf zien.
+static func red_fighters(name: String, at: Vector3) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.RED, name, at)
+	u.cruise_alt_km = 10.0
+	u.pos.y = 10.0
+	u.radar_range_km = 120.0
+	u.radar_quality = 3
+	u.emitting = true
+	u.passive_range_km = 450.0 # radarwaarschuwing: ziet zendende radars, niet wat er stil hangt
+	u.weapon_name = "Lucht-luchtraketten, middellange afstand"
+	u.weapon_range_km = 80.0
+	u.ammo = 4
+	u.max_ammo = 4
+	u.channels = 2
+	u.pk = 0.6
+	u.interceptor_speed_kmh = 4000.0
+	u.speed_kmh = 900.0
+	u.movable = true
+	u.health = 2
+	u.max_health = 2
+	u.hit_factor = 0.8
+	u.model_size_km = 0.019
 	return u
 
 
@@ -90,6 +122,7 @@ static func awacs(name: String, lat: float, lon: float) -> Unit:
 	u.radar_range_km = 400.0
 	u.radar_quality = 2        # ziet laag en ver, maar niet vuurklaar
 	u.emitting = true
+	u.detect_factor = 1.5      # groot toestel: vijandelijke radars zien hem anderhalf keer zo ver
 	u.speed_kmh = 650.0
 	u.movable = true
 	u.loiter_radius_km = 40.0

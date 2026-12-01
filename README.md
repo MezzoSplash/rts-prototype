@@ -1,6 +1,6 @@
 # Moderne RTS: prototype fase 1
 
-Een luchtverdedigingsprototype boven de Noordzee(en later andere plekken), op ware schaal. Het is fase 1 uit het design document: kun je met radar, SAM's en jagers golven kruisraketten tegenhouden, en is het spannend om je radar aan of uit te zetten?
+Een luchtverdedigingsprototype boven de Noordzee (en later andere plekken), op ware schaal. Het is fase 1 uit het design document: kun je met radar, SAM's en jagers golven kruisraketten en vijandelijke jagers tegenhouden, en is het spannend om je radar aan of uit te zetten?
 
 Getest met **Godot 4.7.2**.
 
@@ -13,18 +13,22 @@ Getest met **Godot 4.7.2**.
 
 - **De kaart** is de echte Noordzee: kustlijnen van Natural Earth, omgerekend naar kilometers. 1 Godot-eenheid = 1 km. Het raster heeft vakken van 100 km.
 - **Blauw** is van jou: vierkantjes staan op land of zee, rondjes vliegen. **Rood** is de vijand. **Geel** is een onbekend contact: de radar ziet iets, maar weet niet wat.
+- **Het infopaneel** linksonder toont wat je geselecteerd hebt: een draaiend model, de echte lengte, de radar, de bewapening en het huidige doel. Klik je op een vijandelijk contact, dan zie je alleen wat je sensoren ervan weten: wie hem ziet, of hij vuurklaar is en wie erop schiet.
 - **Zoom** traploos van het hele theater tot één schip van 150 meter. Dichtbij zie je de modellen op ware grootte, ver weg symbolen.
-- **Raketten** vliegen echt over de kaart, met een spoor. Witte sporen zijn jouw onderscheppers.
+- **Raketten** vliegen echt over de kaart, met een spoor. Witte sporen zijn jouw onderscheppers, rode sporen die van vijandelijke jagers.
 - **Ringen** om een radar: de lichte ring is waar hij vliegtuigen ziet, de cyaan ring waar hij laagvliegende kruisraketten ziet. Die is veel kleiner door de radarhorizon. De oranje ring is het wapenbereik van wat je geselecteerd hebt.
 
 ## Besturing
 
 | Toets | Wat |
 | --- | --- |
-| Linkerklik | Eenheid selecteren |
-| Rechterklik | Geselecteerde eenheid verplaatsen (fregat, jagers, AWACS) |
+| Linkerklik | Eenheid selecteren; op een vijandelijk contact: bekijken wat je ervan weet |
+| Linkerknop slepen | Box: alle eigen eenheden erin selecteren |
+| Shift + klik of slepen | Eenheden aan de selectie toevoegen (of weghalen) |
+| Rechterklik | Selectie verplaatsen (fregat, jagers, AWACS); een groep verdeelt zich rond het punt |
 | Tab | Volgende eenheid |
-| R | Radar aan/uit |
+| Esc | Niets geselecteerd |
+| R | Radar aan/uit voor de hele selectie |
 | F | Camera volgt de selectie |
 | WASD of pijlen | Schuiven |
 | Q / E | Draaien |
@@ -38,7 +42,8 @@ Getest met **Godot 4.7.2**.
 - **Radarhorizon:** een kustradar op 30 m ziet een kruisraket op 30 m pas op zo'n 45 km. De AWACS en de jagers kijken van grote hoogte en zien ze veel eerder.
 - **Drie niveaus van zicht:** de EWR ziet alleen *dat* er iets is, de AWACS ziet *wat* het is, en alleen een vuurleidingsradar (SAM, fregat, jagers) geeft een spoor om op te schieten. Sporen worden gedeeld: het fregat kan schieten op wat de jagers zien.
 - **ARM's** vliegen af op een radar die aanstaat. Zet die radar op tijd uit (R) en de ARM mist, maar dan ziet die eenheid zelf ook niets meer.
-- **Golven:** elke 90 echte seconden komt een golf uit het noorden, steeds groter. Vanaf golf 2 zitten er ARM's bij.
+- **Golven:** elke 90 echte seconden komt een golf uit het noorden, steeds groter. Vanaf golf 2 zitten er ARM's en koppels vijandelijke jagers bij.
+- **Vijandelijke jagers** jagen op je AWACS. Met een passieve sensor zien ze van ver (450 km) welke radars zenden, maar niet wat stil hangt. Een AWACS die zendt, is voor hen dus een baken. Zet je zijn radar uit, dan moeten ze hem met hun eigen radar vinden, en die reikt maar zo'n 180 km. Dan zie jij wel de laagvliegende kruisraketten pas veel later. Zodra de AWACS de jagers ziet, krijg je een waarschuwing met hoe ver ze zijn en hoe snel ze er kunnen zijn. Je SAM's, het fregat en je jagers schieten ook op vijandelijke jagers. Een koppel bestaat uit twee toestellen; elke treffer kost er één.
 
 ## Mappen
 
@@ -49,10 +54,14 @@ scripts/units/unit.gd       een eenheid: beweging, wapens en het beeld
 scripts/units/missile.gd    raketten: vliegen, onderscheppen, inslaan
 scripts/units/unit_factory.gd  alle eenheidstypes en hun getallen (hier stel je bij)
 scripts/units/unit_models.gd   eenvoudige 3D-modellen op ware grootte
-scripts/ai/red_ai.gd        de aanvaller: golven kruisraketten en ARM's
+scripts/ai/red_ai.gd        de aanvaller: golven kruisraketten, ARM's en jagers die op de AWACS jagen
 scripts/world/scenario.gd   waar de blauwe eenheden staan
 scripts/world/map_builder.gd   bouwt de kaart uit data/noordzee.json
 scripts/view/               camera, schermteksten, symbolen, lijnen
+scripts/view/unit_panel.gd  het infopaneel van de selectie
+scripts/view/unit_preview.gd   het draaiende model in dat paneel (eigen kleine 3D-wereld)
+scripts/view/select_box.gd  de sleepbox
+tests/input_test.gd         test de besturing met nagemaakte muisklikken
 tools/build_map.py          maakt een kaart voor een ander theater
 ```
 
@@ -64,9 +73,28 @@ De simulatie (`sim.gd`, `unit.gd`, `missile.gd`) rekent alleen met getallen; het
 # 3 uur speltijd simuleren zonder beeld en de uitslag printen
 godot --headless --path . -- --autotest
 
+# hetzelfde, maar met een "slimme speler" die de AWACS-radar uitzet als er vijandelijke jagers binnen 300 km zijn
+godot --headless --path . -- --autotest --slim
+
+# klikken, slepen, Shift-klik, rechterklik en R testen met nagemaakte muisklikken (heeft een venster nodig)
+godot --path . -- --inputtest
+
 # schermafbeelding na 50 minuten speltijd, ingezoomd bij het fregat
 godot --path . -- --shot=shot.png --warmup=3030 --cam=54.1,4.4,180 --select="Fregat Noord"
+
+# meer opties voor schermafbeeldingen: meerdere eenheden, een sleepbox in pixels, en een rechterklik
+godot --path . -- --shot=box.png --warmup=4950 --cam=54.2,4.9,420 --box=895,660,1070,735 --move=1000,350 --after=400
 ```
+
+Uitslag op 1 december 2026 (3 uur speltijd, 6 golven):
+
+| | Niets doen | AWACS-radar uit bij gevaar (`--slim`) |
+| --- | --- | --- |
+| AWACS | neergeschoten in golf 2 | overleeft |
+| Kruisraketten eerst gezien (mediaan) | 124 km van hun doel | 242 km |
+| Inslagen | 3 | 3 |
+
+Met een AWACS die altijd zendt en niet wordt aangevallen, was dat 376 km. Radar aan of uit is dus een echte afweging.
 
 ## Een ander theater maken
 
@@ -86,10 +114,13 @@ Neem bij het exporteren `*.json` op onder Resources > Filters to export non-reso
 
 ## Volgende stappen
 
+- Vijandelijke jagers die bekende SAM-zones mijden: dan wordt een SAM met de radar uit een hinderlaag
+- Staande orders (vuren vrij/vast, radar alleen bij contact) en missies voor je eigen jagers
 - Schepen laten varen om land heen (nu varen ze rechtdoor)
-- Brandstof voor vliegtuigen
-- Vijandelijke vliegtuigen en bommenwerpers die de kruisraketten afvuren
+- Brandstof voor je eigen vliegtuigen
+- Bommenwerpers die de kruisraketten afvuren
 - Echte 3D-modellen in plaats van blokjes, op dezelfde schaal
 - Multiplayer: de simulatie op een server
 - iets unieks vinden
+
 Kaartdata: Natural Earth, publiek domein.

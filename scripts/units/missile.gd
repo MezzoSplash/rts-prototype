@@ -76,14 +76,21 @@ func _fly_flat(step: float) -> void:
 
 func _resolve_intercept() -> void:
 	alive = false
-	var who := shooter.display_name if is_instance_valid(shooter) else "Onderschepper"
+	var who := shooter.display_name if is_instance_valid(shooter) else "een onderschepper"
+	var blue_shot := team == Sim.BLUE
 	if Sim.rng.randf() < pk * target.hit_factor:
-		Sim.stats["intercepted"] += 1
-		Sim.say("%s onderschept een %s" % [who, target.short_name()], Color(0.6, 1.0, 0.65))
-		target.destroy("onderschepping")
-	else:
+		if target.is_aircraft():
+			target.take_hit(who)  # een koppel verliest één toestel per treffer
+		else:
+			if blue_shot:
+				Sim.stats["intercepted"] += 1
+			Sim.say("%s onderschept een %s" % [who, target.short_name()], GOOD_COLOR)
+			target.destroy("onderschepping")
+	elif blue_shot:
 		Sim.stats["missed"] += 1
 		Sim.say("%s mist" % who, Color(0.75, 0.75, 0.75))
+	else:
+		Sim.say("Raket van %s mist %s" % [who, target.display_name], GOOD_COLOR)
 
 
 func _resolve_impact() -> void:
@@ -98,13 +105,13 @@ func _resolve_impact() -> void:
 		if not target_ok:
 			return
 		if lost_lock:
-			Sim.say("ARM mist %s: de radar stond op tijd uit" % target.display_name, Color(0.6, 1.0, 0.65))
+			Sim.say("ARM mist %s: de radar stond op tijd uit" % target.display_name, GOOD_COLOR)
 			Sim.effect.emit(pos, Color(0.7, 0.7, 0.7))
 		elif Sim.rng.randf() < pk:
 			Sim.stats["impacts"] += 1
 			target.destroy("een antiradarraket")
 		else:
-			Sim.say("ARM slaat naast %s in" % target.display_name, Color(0.6, 1.0, 0.65))
+			Sim.say("ARM slaat naast %s in" % target.display_name, GOOD_COLOR)
 
 
 # ------------------------------------------------------------------ beeld
@@ -125,7 +132,7 @@ func build_visuals() -> void:
 	add_child(mi)
 	match kind:
 		Kind.INTERCEPTOR:
-			_trail_color = Color(1, 1, 1)
+			_trail_color = Color(1, 1, 1) if team == Sim.BLUE else RED_MISSILE_COLOR
 		Kind.ARM:
 			_trail_color = Color(1.0, 0.6, 0.2)
 		_:
