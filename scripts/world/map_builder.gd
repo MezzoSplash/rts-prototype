@@ -17,6 +17,7 @@ static func build(parent: Node3D, path: String) -> Dictionary:
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
 	Geo.center_lat = data["center_lat"]
 	Geo.center_lon = data["center_lon"]
+	Land.setup(data["land"])
 	parent.add_child(_land(data["land"]))
 	parent.add_child(_coast(data["coast"]))
 	parent.add_child(_grid(data["half_x_km"], data["half_z_km"]))

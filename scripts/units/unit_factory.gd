@@ -13,8 +13,29 @@ static func _make(u: Unit, kind: Unit.Kind, team: int, name: String, at: Vector3
 	return u
 
 
-static func ewr(name: String, lat: float, lon: float) -> Unit:
-	var u := _make(Unit.new(), Unit.Kind.EWR, Sim.BLUE, name, Geo.to_map(lat, lon))
+## Bewapening voor jagers. Kiezen kan alleen op de grond; daarna laadt de basis de nieuwe raketten.
+## Per toestel; een koppel heeft er dus twee keer zoveel.
+const LOADOUTS := {
+	"middel": {
+		"naam": "Middellange afstand", "wapen": "Lucht-luchtraketten, middellange afstand",
+		"per_toestel": 3, "bereik": 80.0, "pk": 0.6, "snelheid": 4000.0, "brandstof_s": 9000.0,
+		"uitleg": "3 raketten per toestel, 80 km",
+	},
+	"lang": {
+		"naam": "Lange afstand", "wapen": "Lucht-luchtraketten, lange afstand",
+		"per_toestel": 2, "bereik": 140.0, "pk": 0.45, "snelheid": 4600.0, "brandstof_s": 9000.0,
+		"uitleg": "2 raketten per toestel, 140 km, minder trefkans",
+	},
+	"tank": {
+		"naam": "Extra brandstof", "wapen": "Lucht-luchtraketten en een extra brandstoftank",
+		"per_toestel": 2, "bereik": 80.0, "pk": 0.6, "snelheid": 4000.0, "brandstof_s": 14400.0,
+		"uitleg": "2 raketten per toestel, 80 km, 4 uur in de lucht",
+	},
+}
+
+
+static func ewr(name: String, at: Vector3) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.EWR, Sim.BLUE, name, at)
 	u.radar_range_km = 450.0
 	u.antenna_m = 30.0
 	u.radar_quality = 1        # ziet ver, maar alleen "er is iets"
@@ -24,8 +45,8 @@ static func ewr(name: String, lat: float, lon: float) -> Unit:
 	return u
 
 
-static func sam(name: String, lat: float, lon: float) -> Unit:
-	var u := _make(Unit.new(), Unit.Kind.SAM, Sim.BLUE, name, Geo.to_map(lat, lon))
+static func sam(name: String, at: Vector3) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.SAM, Sim.BLUE, name, at)
 	u.radar_range_km = 150.0
 	u.antenna_m = 20.0         # radar op een mast
 	u.radar_quality = 3        # vuurleidingsradar
@@ -37,14 +58,14 @@ static func sam(name: String, lat: float, lon: float) -> Unit:
 	u.channels = 4
 	u.pk = 0.7
 	u.interceptor_speed_kmh = 3700.0
-	u.reload_game_s = 600.0    # 1 raket per 10 minuten speltijd (30 s echt bij x20)
+	u.reload_game_s = 600.0    # 1 raket per 10 minuten speltijd (30 s echt bij x20), eigen voorraad
 	u.height_m = 10.0
 	u.model_size_km = 0.07
 	return u
 
 
-static func frigate(name: String, lat: float, lon: float) -> Unit:
-	var u := _make(Unit.new(), Unit.Kind.SHIP, Sim.BLUE, name, Geo.to_map(lat, lon))
+static func frigate(name: String, at: Vector3, home_port: Unit = null) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.SHIP, Sim.BLUE, name, at)
 	u.radar_range_km = 250.0
 	u.antenna_m = 25.0
 	u.radar_quality = 3
@@ -56,37 +77,35 @@ static func frigate(name: String, lat: float, lon: float) -> Unit:
 	u.channels = 6
 	u.pk = 0.7
 	u.interceptor_speed_kmh = 3700.0
+	u.dock_reload_s = 90.0     # alleen in de haven: 32 raketten in 48 minuten speltijd
 	u.speed_kmh = 55.0
 	u.movable = true
+	u.home = home_port
 	u.height_m = 25.0
 	u.model_size_km = 0.145
 	return u
 
 
-static func fighters(name: String, lat: float, lon: float, home_base: Unit) -> Unit:
-	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.BLUE, name, Geo.to_map(lat, lon, 8.0))
+## Een vlucht van 1 tot 4 jagers (standaard een koppel van twee).
+static func fighters(name: String, at: Vector3, home_base: Unit, jets := 2, loadout := "middel") -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.BLUE, name, Vector3(at.x, 8.0, at.z))
 	u.cruise_alt_km = 8.0
 	u.radar_range_km = 120.0
 	u.antenna_m = 0.0
 	u.radar_quality = 3
 	u.emitting = true
-	u.weapon_name = "Lucht-luchtraketten, middellange afstand"
-	u.weapon_range_km = 80.0
-	u.ammo = 6
-	u.max_ammo = 6
 	u.channels = 2
-	u.pk = 0.6
-	u.interceptor_speed_kmh = 4000.0
-	u.reload_game_s = 120.0    # herbewapenen boven de eigen vliegbasis
+	u.dock_reload_s = 120.0    # herbewapenen alleen op de grond: 1 raket per 2 minuten speltijd
 	u.speed_kmh = 900.0
 	u.movable = true
 	u.loiter_radius_km = 15.0
 	u.home = home_base
 	u.destination = u.pos
-	u.health = 2               # twee toestellen; elke treffer kost er één
-	u.max_health = 2
+	u.health = jets            # aantal toestellen; elke treffer kost er één
+	u.max_health = jets
 	u.hit_factor = 0.8         # wendbaar: iets lastiger te raken dan een AWACS
 	u.model_size_km = 0.019
+	apply_loadout(u, loadout, true)
 	return u
 
 
@@ -102,6 +121,7 @@ static func red_fighters(name: String, at: Vector3) -> Unit:
 	u.passive_range_km = 450.0 # radarwaarschuwing: ziet zendende radars, niet wat er stil hangt
 	u.weapon_name = "Lucht-luchtraketten, middellange afstand"
 	u.weapon_range_km = 80.0
+	u.per_jet_ammo = 2
 	u.ammo = 4
 	u.max_ammo = 4
 	u.channels = 2
@@ -116,8 +136,8 @@ static func red_fighters(name: String, at: Vector3) -> Unit:
 	return u
 
 
-static func awacs(name: String, lat: float, lon: float) -> Unit:
-	var u := _make(Unit.new(), Unit.Kind.AWACS, Sim.BLUE, name, Geo.to_map(lat, lon, 9.0))
+static func awacs(name: String, at: Vector3, home_base: Unit = null) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.AWACS, Sim.BLUE, name, Vector3(at.x, 9.0, at.z))
 	u.cruise_alt_km = 9.0
 	u.radar_range_km = 400.0
 	u.radar_quality = 2        # ziet laag en ver, maar niet vuurklaar
@@ -127,17 +147,50 @@ static func awacs(name: String, lat: float, lon: float) -> Unit:
 	u.movable = true
 	u.loiter_radius_km = 40.0
 	u.destination = u.pos
+	u.home = home_base
+	u.max_fuel_s = 28800.0     # 8 uur speltijd (24 minuten echt)
+	u.fuel_s = u.max_fuel_s
 	u.model_size_km = 0.047
 	return u
 
 
-static func base(name: String, lat: float, lon: float, hp := 3) -> Unit:
-	var u := _make(Unit.new(), Unit.Kind.BASE, Sim.BLUE, name, Geo.to_map(lat, lon))
+## Een basis: doelwit van kruisraketten, levert budget, en bouwt, laat landen of laat aanmeren.
+static func base(name: String, at: Vector3, hp := 3, income := 100.0) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.BASE, Sim.BLUE, name, at)
 	u.health = hp
 	u.max_health = hp
+	u.income_per_hour = income
 	u.height_m = 20.0
 	u.model_size_km = 2.4
 	return u
+
+
+## Bewapening wisselen. full: meteen vol (nieuw toestel); anders leeg, en de basis laadt bij.
+static func apply_loadout(u: Unit, id: String, full := false) -> void:
+	var l: Dictionary = LOADOUTS[id]
+	u.loadout = id
+	u.weapon_name = l["wapen"]
+	u.per_jet_ammo = l["per_toestel"]
+	u.weapon_range_km = l["bereik"]
+	u.pk = l["pk"]
+	u.interceptor_speed_kmh = l["snelheid"]
+	u.max_fuel_s = l["brandstof_s"]
+	refresh_flight(u)
+	if full:
+		u.ammo = u.max_ammo
+		u.fuel_s = u.max_fuel_s
+	else:
+		u.ammo = 0
+		u.fuel_s = minf(u.fuel_s, u.max_fuel_s)
+
+
+## Raketten en kanalen volgen het aantal toestellen: elk toestel draagt zijn eigen raketten.
+static func refresh_flight(u: Unit) -> void:
+	if u.kind != Unit.Kind.FIGHTER or u.per_jet_ammo <= 0:
+		return
+	u.max_ammo = u.per_jet_ammo * u.health
+	u.channels = u.health
+	u.ammo = mini(u.ammo, u.max_ammo)
 
 
 static func cruise_missile(from: Vector3, via: Array[Vector3], target: Unit) -> Missile:

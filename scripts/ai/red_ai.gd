@@ -142,7 +142,7 @@ func _pick_target(f: Unit) -> Unit:
 	var best: Unit = null
 	var best_score := INF
 	for t in Sim.contacts[Sim.RED]:
-		if not is_instance_valid(t) or not t.alive or not t.is_aircraft():
+		if not is_instance_valid(t) or not t.alive or not t.is_aircraft() or t.parked_at != null:
 			continue
 		var d := Geo.flat_distance(f.pos, t.pos)
 		var score := d

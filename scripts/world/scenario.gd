@@ -3,22 +3,35 @@ extends RefCounted
 ## Fase 1: de verdediger (blauw) aan de Nederlandse kust.
 ## Echte plaatsen, maar de opstelling is verzonnen.
 
+const START_BUDGET := 500.0      ## mln aan het begin
+
 static var targets: Array[Unit] = []
 
 
 static func spawn_blue() -> void:
 	targets.clear()
-	var leeuwarden := Sim.add_unit(UnitFactory.base("Vliegbasis Leeuwarden", 53.228, 5.760))
-	var den_helder := Sim.add_unit(UnitFactory.base("Marinehaven Den Helder", 52.960, 4.780))
-	var rotterdam := Sim.add_unit(UnitFactory.base("Haven Rotterdam", 51.955, 4.050))
+	Sim.budget[Sim.BLUE] = START_BUDGET
+
+	var leeuwarden := Sim.add_unit(UnitFactory.base("Vliegbasis Leeuwarden", Geo.to_map(53.228, 5.760), 3, 100.0))
+	leeuwarden.can_land = true
+	leeuwarden.build_options.assign(["koppel", "awacs", "sam"])
+
+	var den_helder := Sim.add_unit(UnitFactory.base("Marinehaven Den Helder", Geo.to_map(52.960, 4.780), 3, 100.0))
+	den_helder.can_dock = true
+	den_helder.build_options.assign(["fregat", "sam"])
+
+	var rotterdam := Sim.add_unit(UnitFactory.base("Haven Rotterdam", Geo.to_map(51.955, 4.050), 3, 150.0))
+	rotterdam.can_dock = true    # schepen kunnen hier aanmeren en herladen, maar niet gebouwd worden
+	rotterdam.build_options.assign(["sam"])
+
 	targets.append(leeuwarden)
 	targets.append(den_helder)
 	targets.append(rotterdam)
 
-	Sim.add_unit(UnitFactory.ewr("EWR Friesland", 53.300, 5.600))
-	Sim.add_unit(UnitFactory.sam("SAM Den Helder", 52.900, 4.760))
-	Sim.add_unit(UnitFactory.sam("SAM Rotterdam", 51.930, 4.200))
-	Sim.add_unit(UnitFactory.frigate("Fregat Noord", 53.750, 4.350))
-	Sim.add_unit(UnitFactory.awacs("AWACS", 54.000, 5.300))
-	Sim.add_unit(UnitFactory.fighters("Koppel 1", 53.228, 5.760, leeuwarden))
-	Sim.add_unit(UnitFactory.fighters("Koppel 2", 53.300, 5.950, leeuwarden))
+	Sim.add_unit(UnitFactory.ewr("EWR Friesland", Geo.to_map(53.300, 5.600)))
+	Sim.add_unit(UnitFactory.sam("SAM Den Helder", Geo.to_map(52.900, 4.760)))
+	Sim.add_unit(UnitFactory.sam("SAM Rotterdam", Geo.to_map(51.930, 4.200)))
+	Sim.add_unit(UnitFactory.frigate("Fregat Noord", Geo.to_map(53.750, 4.350), den_helder))
+	Sim.add_unit(UnitFactory.awacs("AWACS", Geo.to_map(54.000, 5.300), leeuwarden))
+	Sim.add_unit(UnitFactory.fighters("Koppel 1", Geo.to_map(53.228, 5.760), leeuwarden))
+	Sim.add_unit(UnitFactory.fighters("Koppel 2", Geo.to_map(53.300, 5.950), leeuwarden))

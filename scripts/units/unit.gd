@@ -45,7 +45,7 @@ var cruise_alt_km := 0.0
 var movable := false
 var destination = null               ## Vector3 of null
 var loiter_radius_km := 0.0          ## vliegtuigen cirkelen rond hun bestemming
-var home: Unit = null                ## jagers herbewapenen hier
+var home: Unit = null                ## eigen basis: hier landen of aanmeren ze bij weinig brandstof
 
 var radar_range_km := 0.0
 var antenna_m := 0.0
@@ -61,9 +61,27 @@ var max_ammo := 0
 var channels := 0                    ## hoeveel doelen tegelijk
 var pk := 0.7                        ## trefkans per onderschepper
 var interceptor_speed_kmh := 3700.0
-var reload_game_s := 0.0             ## seconden speltijd per herladen raket
+var reload_game_s := 0.0             ## seconden speltijd per herladen raket, overal (SAM's hebben hun eigen voorraad)
+var dock_reload_s := 0.0             ## seconden speltijd per raket als hij op een basis staat of in de haven ligt
+var loadout := ""                    ## jagers: gekozen bewapening (zie UnitFactory.LOADOUTS)
+var per_jet_ammo := 0                ## jagers: raketten per toestel
+var priority_target: Unit = null     ## door de speler opgegeven doel: daar schiet hij eerst op
+var chase := false                   ## jagers: achter het opgegeven doel aan vliegen
 var _reload_timer := 0.0
 var _my_interceptors: Array[Unit] = []
+
+# --- bases, brandstof en terugkeren ---
+var can_land := false                ## basis: vliegtuigen kunnen hier landen
+var can_dock := false                ## basis: schepen kunnen hier aanmeren
+var income_per_hour := 0.0           ## basis: budget per uur speltijd (minder als hij beschadigd is)
+var build_options: Array[String] = []  ## basis: wat je hier kunt bouwen (zie Production)
+var build_queue: Array = []          ## basis: [{ "id": String, "left_s": float }]
+var parked_at: Unit = null           ## op de grond (vliegtuig) of in de haven (schip)
+var return_to: Unit = null           ## onderweg om hier te landen of aan te meren
+var fuel_s := 0.0                    ## brandstof in seconden speltijd
+var max_fuel_s := 0.0                ## 0 = heeft geen brandstof nodig
+var _resume_point = null             ## na automatisch tanken weer hierheen (Vector3 of null)
+var _was_emitting := true
 
 # --- beeld ---
 var selected := false
@@ -76,11 +94,26 @@ var _ring_low: MeshInstance3D
 var _ring_weapon: MeshInstance3D
 var _built := false
 var _q := 3
-var _shown_jets := 2
+var _shown_jets := -1
+
+
+const BINGO_RESERVE_S := 900.0       ## 15 minuten speltijd reserve: dan keren vliegtuigen zelf terug
+const REFUEL_FULL_S := 1200.0        ## 20 minuten speltijd om op de grond vol te tanken
+const FLIGHT_NAMES := ["", "Jager (één toestel)", "Jagers (koppel van twee)", "Jagers (vlucht van drie)", "Jagers (vlucht van vier)"]
+const MAX_JETS := 4
 
 
 func kind_name() -> String:
+	if kind == Kind.FIGHTER:
+		return FLIGHT_NAMES[clampi(health, 1, MAX_JETS)]
 	return KIND_NAMES.get(kind, "?")
+
+
+## Hoe een ander team dit contact noemt: zonder identificatie alleen "onbekend contact".
+func seen_name(viewer_team: int) -> String:
+	if team == viewer_team or Sim.quality(viewer_team, self) >= 2:
+		return short_name()
+	return "onbekend contact"
 
 
 func short_name() -> String:
@@ -100,9 +133,48 @@ func is_aircraft() -> bool:
 	return kind == Kind.FIGHTER or kind == Kind.AWACS
 
 
-## Waar deze eenheid op kan schieten: raketten en vliegtuigen.
+## Waar deze eenheid op kan schieten: raketten en vliegtuigen in de lucht (niet op de grond).
 func can_engage(t: Unit) -> bool:
-	return t.is_air_threat() or t.is_aircraft()
+	return (t.is_air_threat() or t.is_aircraft()) and t.parked_at == null
+
+
+func is_parked() -> bool:
+	return parked_at != null
+
+
+## Bases van dit team waar deze eenheid kan landen of aanmeren. Ongetypeerd, want b kan al opgeruimd zijn.
+func can_use_base(b) -> bool:
+	if b == null or not is_instance_valid(b) or not b.alive or b.kind != Kind.BASE or b.team != team:
+		return false
+	return (is_aircraft() and b.can_land) or (kind == Kind.SHIP and b.can_dock)
+
+
+## De eigen basis als die nog bestaat, anders de dichtstbijzijnde waar hij terecht kan.
+func nearest_base() -> Unit:
+	if can_use_base(home):
+		return home
+	var best: Unit = null
+	var best_d := INF
+	for b in Sim.units:
+		if can_use_base(b):
+			var d := Geo.flat_distance(pos, b.pos)
+			if d < best_d:
+				best_d = d
+				best = b
+	return best
+
+
+## Wat er op deze basis staat of ligt.
+func parked_units() -> Array[Unit]:
+	var out: Array[Unit] = []
+	for u in Sim.units:
+		if u.alive and u.parked_at == self:
+			out.append(u)
+	return out
+
+
+func seconds_to(p: Vector3) -> float:
+	return Geo.flat_distance(pos, p) / maxf(speed_kmh, 1.0) * 3600.0
 
 
 ## Tot waar de radar vliegtuigen (x) en laagvliegende kruisraketten (y) ziet, met de radarhorizon.
@@ -127,8 +199,28 @@ func engaged_targets() -> Array[Unit]:
 # ------------------------------------------------------------------ simulatie
 
 func sim_tick(dt: float) -> void:
+	if kind == Kind.BASE:
+		Production.tick(self, dt)
+		return
+	if parked_at != null:
+		_tick_parked(dt)
+		return
+	if max_fuel_s > 0.0:
+		_burn_fuel(dt)
+		if not alive:
+			return
+	if chase:
+		_update_chase()
+	if return_to != null:
+		if not can_use_base(return_to):
+			return_to = null  # de basis is weg
+			_resume_point = null
+		else:
+			destination = Vector3(return_to.pos.x, cruise_alt_km, return_to.pos.z)
 	if movable and destination != null and speed_kmh > 0.0:
 		_move(dt)
+	if return_to != null and Geo.flat_distance(pos, return_to.pos) < 2.0:
+		park_at(return_to)
 
 
 func _move(dt: float) -> void:
@@ -136,8 +228,9 @@ func _move(dt: float) -> void:
 	var dest: Vector3 = destination
 	var flat := Vector2(dest.x - pos.x, dest.z - pos.z)
 	var dist := flat.length()
-	if loiter_radius_km > 0.0 and dist <= loiter_radius_km + step:
-		if dist < loiter_radius_km * 0.9:
+	var loiter := 0.0 if return_to != null else loiter_radius_km
+	if loiter > 0.0 and dist <= loiter + step:
+		if dist < loiter * 0.9:
 			# eerst naar de rand van de cirkel
 			var out := Vector2(pos.x - dest.x, pos.z - dest.z)
 			if out.length() < 0.001:
@@ -147,14 +240,14 @@ func _move(dt: float) -> void:
 			pos.z += out.y * step
 		else:
 			# met de klok mee rond de bestemming
-			var ang := atan2(pos.z - dest.z, pos.x - dest.x) + step / loiter_radius_km
-			pos.x = dest.x + cos(ang) * loiter_radius_km
-			pos.z = dest.z + sin(ang) * loiter_radius_km
+			var ang := atan2(pos.z - dest.z, pos.x - dest.x) + step / loiter
+			pos.x = dest.x + cos(ang) * loiter
+			pos.z = dest.z + sin(ang) * loiter
 		pos.y = cruise_alt_km
 		return
 	if dist <= step:
 		pos = Vector3(dest.x, cruise_alt_km, dest.z)
-		if loiter_radius_km <= 0.0:
+		if loiter <= 0.0 and return_to == null:
 			destination = null
 		return
 	pos.x += flat.x / dist * step
@@ -162,10 +255,126 @@ func _move(dt: float) -> void:
 	pos.y = cruise_alt_km
 
 
+# ------------------------------------------------------------------ orders (van de speler of de AI)
+
+## Ergens heen. Staat hij op een basis, dan stijgt hij op of vaart hij uit.
+func order_move(p: Vector3) -> void:
+	leave_base()
+	return_to = null
+	chase = false
+	_resume_point = null
+	destination = Vector3(p.x, cruise_alt_km, p.z)
+
+
+## Naar een basis om te landen of aan te meren.
+func order_return(b: Unit) -> void:
+	if not can_use_base(b) or parked_at == b:
+		return
+	leave_base()
+	chase = false
+	return_to = b
+	destination = Vector3(b.pos.x, cruise_alt_km, b.pos.z)
+
+
+## Dit doel eerst. Jagers vliegen erop af; SAM's en schepen schieten erop zodra het binnen bereik is.
+func order_attack(t: Unit) -> void:
+	if max_ammo <= 0 or t == null or t.team == team:
+		return
+	priority_target = t
+	if kind == Kind.FIGHTER:
+		leave_base()
+		return_to = null
+		_resume_point = null
+		chase = true
+
+
+func clear_target() -> void:
+	priority_target = null
+	if chase:
+		chase = false
+		destination = Vector3(pos.x, cruise_alt_km, pos.z)  # cirkelt waar hij is
+
+
+func park_at(b: Unit, quiet := false) -> void:
+	var spot := b.parked_units().size()
+	parked_at = b
+	return_to = null
+	chase = false
+	priority_target = null
+	destination = null
+	_was_emitting = emitting
+	if is_aircraft():
+		emitting = false  # op de grond staat de radar uit
+	# naast elkaar op het platform of de kade, zodat je ze apart kunt aanklikken
+	pos = b.pos + Vector3(-0.8 + 0.4 * (spot % 5), 0.0, 0.5 + 0.45 * (spot / 5))
+	prev_pos = pos
+	if not quiet and team == Sim.BLUE:
+		Sim.say("%s %s %s" % [display_name, "is geland op" if is_aircraft() else "ligt aan in", b.display_name])
+
+
+func leave_base() -> void:
+	if parked_at == null:
+		return
+	parked_at = null
+	emitting = _was_emitting
+	pos.y = cruise_alt_km
+
+
+func _tick_parked(dt: float) -> void:
+	if not is_instance_valid(parked_at) or not parked_at.alive:
+		destroy("de aanval op de basis")  # de basis is weg, en wat erop stond ook
+		return
+	if max_fuel_s > 0.0:
+		fuel_s = minf(max_fuel_s, fuel_s + max_fuel_s * dt / REFUEL_FULL_S)
+	# automatisch teruggekomen: vol en geladen? dan terug naar de patrouille
+	if _resume_point != null and fuel_s >= max_fuel_s and ammo >= max_ammo:
+		var p: Vector3 = _resume_point
+		order_move(p)
+		Sim.say("%s is bijgetankt en geladen, en gaat terug naar zijn patrouille" % display_name)
+
+
+func _burn_fuel(dt: float) -> void:
+	fuel_s -= dt
+	if fuel_s <= 0.0:
+		fuel_s = 0.0
+		destroy("", "%s: brandstof op, neergestort" % display_name)
+		return
+	if _resume_point != null or return_to != null:
+		return
+	var b := nearest_base()
+	if b and fuel_s <= seconds_to(b.pos) + BINGO_RESERVE_S:
+		var back: Vector3 = destination if destination != null else pos
+		if chase:
+			back = pos
+		order_return(b)
+		_resume_point = back
+		if team == Sim.BLUE:
+			Sim.say("%s: brandstof bijna op, keert terug naar %s" % [display_name, b.display_name], WARN_COLOR)
+
+
+func _update_chase() -> void:
+	var t = priority_target  # ongetypeerd: kan al opgeruimd zijn
+	if t == null or not is_instance_valid(t) or not t.alive or t.parked_at != null:
+		clear_target()
+		return
+	if Sim.quality(team, t) == 0:
+		if team == Sim.BLUE:
+			Sim.say("%s is het doel kwijt en cirkelt waar hij is" % display_name)
+		clear_target()
+		return
+	destination = Vector3(t.pos.x, cruise_alt_km, t.pos.z)
+
+
+# ------------------------------------------------------------------ vuren
+
 func sim_engage(dt: float) -> void:
 	_reload(dt)
+	if priority_target != null and (not is_instance_valid(priority_target) or not priority_target.alive):
+		priority_target = null
 	if weapon_range_km <= 0.0 or ammo <= 0:
 		return
+	if parked_at != null and is_aircraft():
+		return  # op de grond schiet een vliegtuig niet
 	var still: Array[Unit] = []
 	for m in _my_interceptors:
 		if is_instance_valid(m) and m.alive:
@@ -174,6 +383,12 @@ func sim_engage(dt: float) -> void:
 	var busy := _my_interceptors.size()
 	if busy >= channels:
 		return
+	# het opgegeven doel eerst, ook als een ander er al op schiet (ongeldig is hierboven al opgeruimd)
+	var pt: Unit = priority_target
+	if pt != null and can_engage(pt) and Sim.quality(team, pt) >= 3 \
+			and pos.distance_to(pt.pos) <= weapon_range_km and not pt in engaged_targets():
+		_launch_at(pt)
+		busy += 1
 	var options: Array = []
 	for t in Sim.units:
 		if not t.alive or t.team == team or not can_engage(t):
@@ -191,6 +406,19 @@ func sim_engage(dt: float) -> void:
 			break
 		_launch_at(o[1])
 		busy += 1
+
+
+## Wat binnen bereik is en vuurklaar: daaruit kan de speler een doel kiezen.
+func targets_in_range() -> Array[Unit]:
+	var out: Array[Unit] = []
+	if weapon_range_km <= 0.0:
+		return out
+	for t in Sim.units:
+		if t.alive and t.team != team and can_engage(t) and Sim.quality(team, t) >= 3 \
+				and pos.distance_to(t.pos) <= weapon_range_km:
+			out.append(t)
+	out.sort_custom(func(a, b): return pos.distance_to(a.pos) < pos.distance_to(b.pos))
+	return out
 
 
 ## Lager = eerder aan de beurt. Rode jagers gaan eerst op de AWACS af; verder het dichtstbijzijnde doel.
@@ -213,27 +441,28 @@ func _launch_at(t: Unit) -> void:
 
 
 func _reload(dt: float) -> void:
-	if max_ammo <= 0 or ammo >= max_ammo or reload_game_s <= 0.0:
+	var rate := reload_rate_s()
+	if max_ammo <= 0 or ammo >= max_ammo or rate <= 0.0:
+		_reload_timer = 0.0
 		return
-	if kind == Kind.FIGHTER:
-		# jagers herbewapenen alleen boven hun eigen vliegbasis
-		if not is_over_home():
-			_reload_timer = 0.0
-			return
 	_reload_timer += dt
-	if _reload_timer >= reload_game_s:
-		_reload_timer -= reload_game_s
+	while _reload_timer >= rate and ammo < max_ammo:
+		_reload_timer -= rate
 		ammo += 1
 
 
-func is_over_home() -> bool:
-	return is_instance_valid(home) and home.alive and Geo.flat_distance(pos, home.pos) <= 25.0
+## Seconden speltijd per raket waar hij nu is; 0 = kan hier niet herladen.
+func reload_rate_s() -> float:
+	if parked_at != null and dock_reload_s > 0.0:
+		return dock_reload_s
+	return reload_game_s
 
 
 ## Eén treffer. Een koppel jagers verliest dan één toestel; een basis een deel van haar staat.
 func take_hit(cause: String) -> void:
 	if not alive:
 		return
+	var before := health
 	health -= 1
 	Sim.effect.emit(pos, RED_COLOR if team == Sim.BLUE else Color.WHITE)
 	if health <= 0:
@@ -241,21 +470,26 @@ func take_hit(cause: String) -> void:
 		return
 	var color := RED_COLOR if team == Sim.BLUE else GOOD_COLOR
 	if kind == Kind.FIGHTER:
+		ammo = int(floor(ammo * float(health) / before))  # de raketten van dat toestel zijn ook weg
+		UnitFactory.refresh_flight(self)
 		Sim.say("%s verliest een toestel door %s (%d over)" % [display_name, cause, health], color)
 	else:
 		Sim.say("%s geraakt door %s (%d/%d)" % [display_name, cause, health, max_health], color)
 
 
-func destroy(cause: String) -> void:
+func destroy(cause: String, text := "") -> void:
 	if not alive:
 		return
 	alive = false
 	Sim.effect.emit(pos, RED_COLOR if team == Sim.BLUE else Color.WHITE)
 	if kind == Kind.INTERCEPTOR:
 		return
+	if kind == Kind.BASE:
+		for u in parked_units():
+			u.destroy("", "%s vernietigd op %s" % [u.display_name, display_name])
 	if team == Sim.BLUE:
 		Sim.stats["lost"] += 1
-		Sim.say("%s vernietigd door %s" % [display_name, cause], RED_COLOR)
+		Sim.say(text if text != "" else "%s vernietigd door %s" % [display_name, cause], RED_COLOR)
 	elif is_aircraft():
 		Sim.stats["kills"] += 1
 		Sim.say("%s neergeschoten door %s" % [display_name, cause], GOOD_COLOR)
@@ -336,8 +570,8 @@ func _process(_delta: float) -> void:
 		return
 	icon.texture = _icon_texture(_q)
 	icon.pixel_size = _icon_px * (1.35 if selected else 1.0)
-	if kind == Kind.FIGHTER and health < _shown_jets:
-		_hide_lost_jets()
+	if kind == Kind.FIGHTER and health != _shown_jets:
+		_show_jets()
 	var cam := get_viewport().get_camera_3d()
 	var zoomed_out := false
 	if cam:
@@ -347,8 +581,8 @@ func _process(_delta: float) -> void:
 	_update_rings()
 
 
-## Het model van een koppel heeft per toestel 3 delen; verloren toestellen verdwijnen.
-func _hide_lost_jets() -> void:
+## Het model van een vlucht heeft vier toestellen van elk 3 delen; je ziet er zoveel als hij er heeft.
+func _show_jets() -> void:
 	_shown_jets = maxi(health, 0)
 	for i in model.get_child_count():
 		model.get_child(i).visible = i < _shown_jets * 3
@@ -378,6 +612,8 @@ func _update_label(zoomed_out: bool) -> void:
 		return
 	# ver uitgezoomd alleen namen van wat beweegt of geselecteerd is, anders wordt het een brij
 	var shown := (team == Sim.BLUE or _q >= 2) and (not zoomed_out or movable or selected)
+	if parked_at != null and not selected:
+		shown = false  # op de basis staat de naam van de basis al; het paneel van de basis toont wie er staat
 	label.visible = shown
 	if not shown:
 		return
@@ -386,12 +622,15 @@ func _update_label(zoomed_out: bool) -> void:
 		t = "%s %d/%d" % [display_name, health, max_health]
 	elif max_ammo > 0 and team == Sim.BLUE:
 		t = "%s  %d/%d" % [display_name, ammo, max_ammo]
-	if kind == Kind.FIGHTER and health < max_health:
-		t += "  (%d toestel)" % health
-	if radar_range_km > 0.0 and not emitting and team == Sim.BLUE:
+	if kind == Kind.FIGHTER and health != 2 and (team == Sim.BLUE or _q >= 2):
+		t += "  (%d %s)" % [health, "toestel" if health == 1 else "toestellen"]
+	if parked_at != null:
+		t += "  (geland)" if is_aircraft() else "  (in de haven)"
+	elif radar_range_km > 0.0 and not emitting and team == Sim.BLUE:
 		t += "  (radar uit)"
 	label.text = t
 	label.modulate = SELECT_COLOR if selected else Color(0.92, 0.95, 1.0)
+	label.offset = Vector2(0, 40) if parked_at != null else Vector2(0, -44)  # op de basis onder het symbool
 
 
 func _update_rings() -> void:
@@ -401,8 +640,9 @@ func _update_rings() -> void:
 			r.visible = emitting
 			r.position.y = sea
 	if _ring_weapon:
-		_ring_weapon.visible = selected
+		_ring_weapon.visible = selected and weapon_range_km > 0.0
 		_ring_weapon.position.y = sea
+		_ring_weapon.scale = Vector3(weapon_range_km, 1.0, weapon_range_km)  # bewapening kan wisselen
 
 
 func alt_text() -> String:

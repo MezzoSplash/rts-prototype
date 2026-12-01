@@ -70,7 +70,42 @@ func _run() -> void:
 	await tree.process_frame
 	_check(k1.emitting and k2.emitting, "nog een keer R zet ze weer aan")
 
-	# 6. klikken op leeg water maakt de selectie leeg; het paneel verdwijnt
+	# 6. rechterklik op de eigen vliegbasis: landen
+	var leeuwarden: Unit = _unit("Vliegbasis Leeuwarden")
+	_click(p1, MOUSE_BUTTON_LEFT)
+	await tree.process_frame
+	_click(_screen(leeuwarden), MOUSE_BUTTON_RIGHT)
+	await tree.process_frame
+	_check(k1.return_to == leeuwarden, "rechterklik op Leeuwarden: Koppel 1 gaat landen")
+
+	# 7. rechterklik op een vijandelijk contact: dat wordt het doel, en de jagers jagen erop
+	var red: Unit = Sim.add_unit(UnitFactory.red_fighters("Testdoel", k2.pos + Vector3(0, 2, -40)))
+	red.destination = red.pos
+	Sim.tick(2.0)
+	Sim.alpha = 1.0
+	await tree.process_frame
+	_click(_screen(k2), MOUSE_BUTTON_LEFT)
+	await tree.process_frame
+	_click(_screen(red), MOUSE_BUTTON_RIGHT)
+	await tree.process_frame
+	_check(k2.priority_target == red and k2.chase, "rechterklik op het testdoel: Koppel 2 jaagt erop")
+
+	# 8. basis aanklikken en met de muis op de bouwknop in het paneel drukken
+	_click(_screen(leeuwarden), MOUSE_BUTTON_LEFT)
+	for i in 3:
+		await tree.process_frame
+	var build_btn: Button = null
+	for b in main.hud.panel._action_buttons:
+		if b.text.begins_with("Koppel jagers"):
+			build_btn = b
+	_check(main.selected == leeuwarden and build_btn != null and not build_btn.disabled, "paneel van Leeuwarden toont de knop Koppel jagers")
+	if build_btn:
+		_click(build_btn.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+		await tree.process_frame
+	_check(leeuwarden.build_queue.size() == 1, "klik op de knop: koppel jagers in de wachtrij")
+	_check(main.selected == leeuwarden, "klikken in het paneel verandert de selectie niet")
+
+	# 9. klikken op leeg water maakt de selectie leeg; het paneel verdwijnt
 	_click(Vector2(1300, 380), MOUSE_BUTTON_LEFT)  # rechts op de kaart, niet op het paneel
 	await tree.process_frame
 	await tree.process_frame

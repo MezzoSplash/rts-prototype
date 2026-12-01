@@ -26,7 +26,8 @@ func _ready() -> void:
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_help.modulate = Color(1, 1, 1, 0.75)
 	_help.text = "\n".join([
-		"Linkerklik: selecteren   Slepen: box   Shift: erbij   Rechterklik: verplaatsen",
+		"Linkerklik: selecteren (ook een basis: bouwen)   Slepen: box   Shift: erbij",
+		"Rechterklik: erheen   op een vijand: doel   op een basis: landen of aanmeren",
 		"R: radar aan/uit   F: camera volgt   Tab: volgende   Esc: niets geselecteerd",
 		"WASD of pijlen: schuiven   Q/E: draaien   Muiswiel: zoomen   Middelste knop: slepen",
 		"1/2/3: tijd x10/x20/x40 (alleen om te testen)",
@@ -109,8 +110,9 @@ func _process(_delta: float) -> void:
 	var next := ""
 	if red_ai:
 		next = "   Golf %d   volgende golf over %s" % [red_ai.wave, _real_seconds(red_ai.seconds_to_next_wave())]
-	_top.text = "Speltijd %s   Tijd x%d%s\nOnderschept %d   Gemist %d   Inslagen %d   Rode jagers neer %d   Eigen verliezen %d" % [
+	_top.text = "Speltijd %s   Tijd x%d%s\nBudget %d mln (+%d per uur)   Onderschept %d   Gemist %d   Inslagen %d   Rode jagers neer %d   Eigen verliezen %d" % [
 		_clock(Sim.game_time), int(Sim.time_factor), next,
+		int(Sim.budget[Sim.BLUE]), int(Sim.income_per_hour(Sim.BLUE)),
 		s["intercepted"], s["missed"], s["impacts"], s["kills"], s["lost"]]
 	_info.visible = not panel.visible
 	if camera:

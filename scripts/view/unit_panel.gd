@@ -1,12 +1,14 @@
 class_name UnitPanel
 extends PanelContainer
-## Infopaneel van de geselecteerde eenheid: hoe hij eruitziet, wat hij ziet, waarmee hij schiet
-## en waar hij nu mee bezig is. Bij een vijandelijk contact staat er alleen wat je sensoren weten.
-## Leest de simulatie alleen uit; verandert niets.
+## Infopaneel van de geselecteerde eenheid: hoe hij eruitziet, wat hij ziet, waarmee hij schiet,
+## waar hij mee bezig is, en knoppen voor wat je ermee kunt: bouwen, landen, bewapening kiezen,
+## koppels splitsen of samenvoegen en een doel kiezen.
+## Bij een vijandelijk contact staat er alleen wat je sensoren weten.
 
 const WIDTH := 372.0
 const HEAD_COLOR := "#86aee0"
 const DIM_COLOR := "#9aa7b4"
+const WARN_HTML := "#ffb26a"
 const QUALITY_NAMES := {1: "alleen contact", 2: "identificeert", 3: "vuurklaar"}
 
 var main  ## Main-node, voor de selectie
@@ -16,6 +18,9 @@ var _subtitle: Label
 var _preview: UnitPreview
 var _caption: Label
 var _body: RichTextLabel
+var _actions: VBoxContainer
+var _action_sig := ""
+var _action_buttons: Array[Button] = []
 var _group_title: Label
 var _group: HFlowContainer
 var _hint: Label
@@ -43,6 +48,7 @@ func _ready() -> void:
 	_subtitle = _label(box, 13)
 	_subtitle.modulate = Color(DIM_COLOR)
 	_preview = UnitPreview.new()
+	_preview.custom_minimum_size.y = 120
 	box.add_child(_preview)
 	_caption = _label(box, 12)
 	_caption.modulate = Color(DIM_COLOR)
@@ -53,12 +59,16 @@ func _ready() -> void:
 	_body.scroll_active = false
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_body.add_theme_font_size_override("normal_font_size", 14)
-	_body.add_theme_font_size_override("bold_font_size", 14)
+	_body.add_theme_font_size_override("normal_font_size", 13)
+	_body.add_theme_font_size_override("bold_font_size", 13)
 	_body.add_theme_constant_override("line_separation", 2)
 	box.add_child(_body)
 
-	_group_title = _label(box, 12)
+	_actions = VBoxContainer.new()
+	_actions.add_theme_constant_override("separation", 4)
+	box.add_child(_actions)
+
+	_group_title = _label(box, 11)
 	_group_title.modulate = Color(HEAD_COLOR)
 	_group = HFlowContainer.new()
 	_group.add_theme_constant_override("h_separation", 4)
@@ -67,7 +77,6 @@ func _ready() -> void:
 
 	_hint = _label(box, 12)
 	_hint.modulate = Color(DIM_COLOR)
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _label(parent: Control, font_size: int) -> Label:
@@ -95,7 +104,13 @@ func _refresh(u: Unit) -> void:
 	var q := Sim.quality(Sim.BLUE, u)
 	var own := u.team == Sim.BLUE
 	_fill_header(u, q, own)
-	_body.text = _own_text(u) if own else _enemy_text(u, q)
+	if not own:
+		_body.text = _enemy_text(u, q)
+	elif u.kind == Unit.Kind.BASE:
+		_body.text = _base_text(u)
+	else:
+		_body.text = _own_text(u)
+	_fill_actions(_own_actions(u) if own else [])
 	_fill_group()
 	_hint.text = _hint_text(u, own)
 
@@ -127,7 +142,7 @@ func _size_text(u: Unit) -> String:
 	var length := _length_text(u.model_size_km)
 	match u.kind:
 		Unit.Kind.FIGHTER:
-			return "Ware lengte %s per toestel; het koppel vliegt met twee" % length
+			return "Ware lengte %s per toestel" % length
 		Unit.Kind.BASE:
 			return "Ware grootte: start- en landingsbaan van %s" % length
 	return "Ware lengte %s" % length
@@ -145,16 +160,21 @@ func _own_text(u: Unit) -> String:
 	var out := PackedStringArray()
 
 	var status := PackedStringArray()
-	if u.speed_kmh > 0.0:
-		status.append("%d km/u" % int(u.speed_kmh))
-	if u.is_aircraft():
-		status.append("hoogte " + u.alt_text())
-	elif u.kind == Unit.Kind.SHIP:
-		status.append("op zee")
+	if u.parked_at != null and is_instance_valid(u.parked_at):
+		status.append(("Op de grond op " if u.is_aircraft() else "Ligt in ") + u.parked_at.display_name)
+	else:
+		if u.speed_kmh > 0.0:
+			status.append("%d km/u" % int(u.speed_kmh))
+		if u.is_aircraft():
+			status.append("hoogte " + u.alt_text())
 	if u.kind == Unit.Kind.FIGHTER:
 		status.append("%d van %d toestellen" % [u.health, u.max_health])
 	elif u.max_health > 1:
 		status.append("staat %d/%d" % [u.health, u.max_health])
+	if u.max_fuel_s > 0.0:
+		var low := u.return_to != null and u._resume_point != null
+		var fuel := "brandstof %s (%s)" % [_game_time(u.fuel_s), _real_time(u.fuel_s)]
+		status.append(("[color=%s]%s[/color]" % [WARN_HTML, fuel]) if low else fuel)
 	if not status.is_empty():
 		_section(out, "Status", " · ".join(status))
 
@@ -162,21 +182,27 @@ func _own_text(u: Unit) -> String:
 		var cov := u.coverage_km()
 		var state := "[color=#7dffa0]AAN[/color]" if u.emitting else "[color=#ff8a6a]UIT[/color]"
 		var lines := PackedStringArray()
-		lines.append("Radar %s · %d km · %s" % [state, int(u.radar_range_km), QUALITY_NAMES.get(u.radar_quality, "?")])
-		lines.append("Vliegtuigen tot %d km, laagvliegers tot %d km" % [int(cov.x), int(cov.y)])
-		if u.emitting:
-			lines.append("Ziet nu %s" % _count_text(u.tracks.size(), "contact", "contacten"))
+		var seen := " · ziet %s" % _count_text(u.tracks.size(), "contact", "contacten") if u.emitting else ""
+		lines.append("Radar %s · %d km · %s%s" % [state, int(u.radar_range_km), QUALITY_NAMES.get(u.radar_quality, "?"), seen])
+		if u.parked_at != null and u.is_aircraft():
+			lines.append("Op de grond staat de radar uit")
+		elif u.emitting:
+			lines.append("Vliegtuigen tot %d km, laagvliegers tot %d km" % [int(cov.x), int(cov.y)])
 		else:
 			lines.append("Onzichtbaar voor antiradarraketten en vijandelijke jagers, maar blind")
 		_section(out, "Sensoren", "\n".join(lines))
 
 	if u.max_ammo > 0:
 		var lines := PackedStringArray()
-		lines.append(u.weapon_name)
+		if u.loadout != "":
+			var l: Dictionary = UnitFactory.LOADOUTS[u.loadout]
+			lines.append("%s: %s" % [l["naam"], l["uitleg"]])
+		else:
+			lines.append(u.weapon_name)
 		var ammo_color := "#ff8a6a" if u.ammo <= u.max_ammo / 4 else "#e8eef5"
-		lines.append("[color=%s]%d/%d raketten[/color] · bereik %d km · trefkans %d%%" % [
-			ammo_color, u.ammo, u.max_ammo, int(u.weapon_range_km), int(round(u.pk * 100.0))])
-		lines.append("%s tegelijk" % _count_text(u.channels, "doel", "doelen"))
+		lines.append("[color=%s]%d/%d raketten[/color] · bereik %d km · trefkans %d%% · %s tegelijk" % [
+			ammo_color, u.ammo, u.max_ammo, int(u.weapon_range_km), int(round(u.pk * 100.0)),
+			_count_text(u.channels, "doel", "doelen")])
 		var reload := _reload_text(u)
 		if reload != "":
 			lines.append(reload)
@@ -189,62 +215,280 @@ func _own_text(u: Unit) -> String:
 func _reload_text(u: Unit) -> String:
 	if u.ammo >= u.max_ammo:
 		return ""
-	if u.kind == Unit.Kind.FIGHTER:
-		var base_name: String = u.home.display_name if is_instance_valid(u.home) else "de vliegbasis"
-		if u.is_over_home():
-			return "Herbewapent boven %s" % base_name
-		return "Herbewapenen: stuur hem naar %s" % base_name
-	if u.reload_game_s > 0.0:
-		return "Herlaadt 1 raket per %d min speltijd" % int(u.reload_game_s / 60.0)
-	return "Kan op zee niet herladen"
+	var rate := u.reload_rate_s()
+	if rate > 0.0:
+		var left := (u.max_ammo - u.ammo) * rate
+		return "Herlaadt: vol over %s (%s)" % [_game_time(left), _real_time(left)]
+	if u.is_aircraft():
+		return "Herladen kan alleen op de grond: laat hem landen"
+	if u.kind == Unit.Kind.SHIP:
+		return "Herladen kan alleen in de haven"
+	return ""
 
 
 func _task_text(u: Unit) -> String:
 	var lines := PackedStringArray()
-	if u.max_ammo > 0:
+	var pt = u.priority_target  # ongetypeerd: kan al opgeruimd zijn
+	if pt != null and is_instance_valid(pt) and pt.alive:
+		var d := int(u.pos.distance_to(pt.pos))
+		var why := ""
+		if Sim.quality(u.team, pt) < 3:
+			why = ", nog niet vuurklaar"
+		elif d > u.weapon_range_km:
+			why = ", nog buiten bereik"
+		var what := "jaagt op" if u.chase else "eerst op"
+		lines.append("[color=%s]Opgegeven doel: %s %s (%d km%s)[/color]" % [WARN_HTML, what, pt.seen_name(Sim.BLUE), d, why])
+	if u.max_ammo > 0 and not (u.parked_at != null and u.is_aircraft()):
 		var engaged := u.engaged_targets()
 		if not engaged.is_empty():
 			var parts := PackedStringArray()
 			for t in engaged:
-				parts.append("%s (%d km)" % [t.short_name(), int(u.pos.distance_to(t.pos))])
+				parts.append("%s (%d km)" % [t.seen_name(Sim.BLUE), int(u.pos.distance_to(t.pos))])
 			lines.append("[color=#ffd27a]Vuurt op %s[/color]" % ", ".join(parts))
 		elif u.ammo <= 0:
 			lines.append("Geen raketten meer")
 		else:
-			var ready := 0
+			var ready := u.targets_in_range()
 			var taken := 0
-			for t in Sim.units:
-				if t.alive and t.team != u.team and u.can_engage(t) and Sim.quality(u.team, t) >= 3 \
-						and u.pos.distance_to(t.pos) <= u.weapon_range_km:
-					ready += 1
-					if Sim.engaged.get(t, 0) > 0:
-						taken += 1
-			if ready == 0:
+			for t in ready:
+				if Sim.engaged.get(t, 0) > 0:
+					taken += 1
+			if ready.is_empty():
 				lines.append("Geen vuurklaar doel binnen bereik")
-			elif taken == ready:
-				lines.append("%s binnen bereik, al onder vuur van anderen" % _count_text(ready, "vuurklaar doel", "vuurklare doelen"))
+			elif taken == ready.size():
+				lines.append("%s binnen bereik, al onder vuur van anderen" % _count_text(ready.size(), "vuurklaar doel", "vuurklare doelen"))
 			else:
-				lines.append("%s binnen bereik" % _count_text(ready, "vuurklaar doel", "vuurklare doelen"))
+				lines.append("%s binnen bereik" % _count_text(ready.size(), "vuurklaar doel", "vuurklare doelen"))
 		if u.radar_range_km > 0.0 and not u.emitting:
 			lines.append("Radar uit: schiet alleen op sporen die anderen delen")
 	if u.movable:
 		lines.append(_move_text(u))
-	elif u.kind == Unit.Kind.BASE:
-		lines.append("Kruisraketten mikken hierop")
 	elif u.max_ammo <= 0 and u.radar_range_km > 0.0:
 		lines.append("Waarschuwt vroeg; schiet zelf niet")
 	return "\n".join(lines)
 
 
 func _move_text(u: Unit) -> String:
+	if u.parked_at != null:
+		if u._resume_point != null:
+			return "Tankt en laadt, en gaat daarna zelf terug naar zijn patrouille"
+		if u.max_fuel_s > 0.0 and u.fuel_s < u.max_fuel_s:
+			return "Tankt (%d%%) en wacht op een opdracht" % int(100.0 * u.fuel_s / u.max_fuel_s)
+		return "Wacht op een opdracht"
+	if u.return_to != null and is_instance_valid(u.return_to):
+		var left := u.seconds_to(u.return_to.pos)
+		var verb := "landen op" if u.is_aircraft() else "aanmeren in"
+		var why := " (brandstof)" if u._resume_point != null else ""
+		return "Op weg om te %s %s%s: aankomst over ~%s" % [verb, u.return_to.display_name, why, _real_time(left)]
 	if u.destination == null:
 		return "Ligt stil" if u.kind == Unit.Kind.SHIP else "Staat stil"
 	var dest: Vector3 = u.destination
 	var d := Geo.flat_distance(u.pos, dest)
 	if u.loiter_radius_km > 0.0 and d <= u.loiter_radius_km + 2.0:
 		return "Patrouilleert hier, in een cirkel van %d km" % int(u.loiter_radius_km)
-	var game_s := d / maxf(u.speed_kmh, 1.0) * 3600.0
-	return "Op weg: nog %d km, aankomst over ~%s" % [int(d), _real_time(game_s)]
+	return "Op weg: nog %d km, aankomst over ~%s" % [int(d), _real_time(u.seconds_to(dest))]
+
+
+# ------------------------------------------------------------------ basis
+
+func _base_text(b: Unit) -> String:
+	var out := PackedStringArray()
+	var status := PackedStringArray()
+	status.append("staat %d/%d" % [b.health, b.max_health])
+	var income := b.income_per_hour * float(b.health) / b.max_health
+	var damaged := " (minder door schade)" if b.health < b.max_health else ""
+	status.append("levert %d mln per uur speltijd%s" % [int(income), damaged])
+	_section(out, "Status", " · ".join(status))
+
+	var can := PackedStringArray()
+	if b.can_land:
+		can.append("vliegtuigen landen, tanken en herladen")
+	if b.can_dock:
+		can.append("schepen meren aan en herladen")
+	can.append("kruisraketten mikken hierop")
+	var txt := ", ".join(can)
+	_section(out, "Wat hier kan", txt.substr(0, 1).to_upper() + txt.substr(1))
+
+	var lines := PackedStringArray()
+	lines.append("Budget %d mln" % int(Sim.budget[b.team]))
+	for i in b.build_queue.size():
+		var item: Dictionary = b.build_queue[i]
+		var naam: String = Production.CATALOG[item["id"]]["naam"]
+		if i == 0:
+			lines.append("Bouwt %s: klaar over %s (%s)" % [naam, _game_time(item["left_s"]), _real_time(item["left_s"])])
+		else:
+			lines.append("Daarna: %s" % naam)
+	_section(out, "Productie", "\n".join(lines))
+	return "\n".join(out)
+
+
+# ------------------------------------------------------------------ knoppen
+
+## De knoppen voor een eigen eenheid, in secties: [{ title, buttons: [{ key, text, tip, disabled, pressed, call }] }].
+func _own_actions(u: Unit) -> Array:
+	if u.kind == Unit.Kind.BASE:
+		return _base_actions(u)
+	var out: Array = []
+
+	var move: Array = []
+	if u.movable:
+		if u.parked_at != null:
+			var b := u.parked_at
+			if u.is_aircraft():
+				move.append({"key": "up", "text": "Opstijgen", "tip": "Opstijgen en boven de basis patrouilleren",
+					"call": func(): u.order_move(b.pos)})
+			else:
+				move.append({"key": "out", "text": "Uitvaren", "tip": "De haven uit, naar open zee",
+					"call": func(): u.order_move(Land.find_spot(b.pos, false, 8.0, 40.0))})
+		elif u.return_to == null:
+			var b := u.nearest_base()
+			if b != null:
+				move.append({"key": "home%d" % b.get_instance_id(),
+					"text": ("Landen op " if u.is_aircraft() else "Naar ") + Production.city(b),
+					"tip": "Naar %s om te tanken en te herladen" % b.display_name,
+					"call": func(): u.order_return(b)})
+	if not move.is_empty():
+		out.append({"title": "Opdracht", "buttons": move})
+
+	if u.kind == Unit.Kind.FIGHTER:
+		var lo: Array = []
+		for id in UnitFactory.LOADOUTS:
+			var l: Dictionary = UnitFactory.LOADOUTS[id]
+			var problem := Flights.loadout_problem(u, id)
+			var current: bool = u.loadout == id
+			var loadout_id: String = id
+			lo.append({"key": "lo" + id, "text": l["naam"], "pressed": current,
+				"disabled": problem != "" and not current,
+				"tip": l["uitleg"] + ("" if problem == "" or current else " (%s)" % problem),
+				"call": func(): Flights.change_loadout(u, loadout_id)})
+		out.append({"title": "Bewapening" if u.parked_at != null else "Bewapening (kiezen kan op de grond)", "buttons": lo})
+
+		var fl: Array = []
+		var sp := Flights.split_problem(u)
+		fl.append({"key": "split", "text": "Splitsen", "disabled": sp != "",
+			"tip": sp if sp != "" else "In twee vluchten verdelen",
+			"call": _split_and_select.bind(u)})
+		var sel: Array = main.selection.duplicate() if main else []
+		if sel.size() > 1:
+			var mp := Flights.merge_problem(sel)
+			fl.append({"key": "merge", "text": "Samenvoegen", "disabled": mp != "",
+				"tip": mp if mp != "" else "De geselecteerde jagers worden één vlucht",
+				"call": func(): Flights.merge(sel, u)})
+		out.append({"title": "Vlucht", "buttons": fl})
+
+	if u.max_ammo > 0:
+		var tg: Array = []
+		if u.priority_target != null and is_instance_valid(u.priority_target) and u.priority_target.alive:
+			tg.append({"key": "clear", "text": "Doel loslaten", "tip": "Weer zelf doelen kiezen",
+				"call": func(): u.clear_target()})
+		var n := 0
+		for t in u.targets_in_range():
+			if n >= 4:
+				break
+			if t == u.priority_target:
+				continue
+			var target: Unit = t
+			tg.append({"key": "t%d" % t.get_instance_id(), "text": t.seen_name(Sim.BLUE),
+				"tip": "Hier eerst op schieten (%d km)" % int(u.pos.distance_to(t.pos)),
+				"call": func(): u.order_attack(target)})
+			n += 1
+		if not tg.is_empty():
+			out.append({"title": "Doel kiezen (of rechterklik op een vijand)", "buttons": tg})
+	return out
+
+
+func _base_actions(b: Unit) -> Array:
+	var out: Array = []
+	var build: Array = []
+	for id in b.build_options:
+		var c: Dictionary = Production.CATALOG[id]
+		var problem := Production.problem(b, id)
+		var item_id: String = id
+		build.append({"key": "b" + id, "text": "%s · %d mln" % [c["naam"], int(c["kosten"])],
+			"disabled": problem != "",
+			"tip": "Bouwtijd %s (%s)%s" % [_game_time(c["tijd_s"]), _real_time(c["tijd_s"]),
+				"" if problem == "" else ": " + problem],
+			"call": func(): Production.queue(b, item_id)})
+	out.append({"title": "Bouwen", "buttons": build})
+
+	if not b.build_queue.is_empty():
+		var q: Array = []
+		for i in b.build_queue.size():
+			var item: Dictionary = b.build_queue[i]
+			var c: Dictionary = Production.CATALOG[item["id"]]
+			q.append({"key": "q%d%s" % [i, item["id"]], "text": "Annuleer: %s" % c["naam"],
+				"tip": "Je krijgt %d mln terug" % int(c["kosten"]),
+				"call": func(): Production.cancel(b, b.build_queue.find(item))})
+		out.append({"title": "Wachtrij", "buttons": q})
+
+	var parked := b.parked_units()
+	if not parked.is_empty():
+		var p: Array = []
+		for u in parked:
+			var unit: Unit = u
+			p.append({"key": "p%d" % u.get_instance_id(), "text": u.display_name, "tip": "Selecteren",
+				"call": func(): main.select_units([unit])})
+		if parked.size() > 1:
+			p.append({"key": "pall", "text": "Allemaal", "tip": "Alles op deze basis selecteren",
+				"call": func(): main.select_units(parked)})
+		out.append({"title": "Op de basis (klik om te selecteren)", "buttons": p})
+	return out
+
+
+## Bouwt de knoppen alleen opnieuw als er iets wezenlijks verandert; anders alleen de teksten.
+## Zo gaat een klik nooit verloren doordat de knop net vervangen werd.
+func _fill_actions(sections: Array) -> void:
+	var sig := ""
+	for sec in sections:
+		sig += "#" + sec["title"]
+		for b in sec["buttons"]:
+			sig += "|%s:%s:%s" % [b["key"], b.get("disabled", false), b.get("pressed", false)]
+	_actions.visible = not sections.is_empty()
+	if sig == _action_sig:
+		var i := 0
+		for sec in sections:
+			for b in sec["buttons"]:
+				if i < _action_buttons.size():
+					_action_buttons[i].text = b["text"]
+					_action_buttons[i].tooltip_text = b.get("tip", "")
+				i += 1
+		return
+	_action_sig = sig
+	_action_buttons.clear()
+	for c in _actions.get_children():
+		c.queue_free()
+	for sec in sections:
+		var head := _label(_actions, 11)
+		head.text = sec["title"].to_upper()
+		head.modulate = Color(HEAD_COLOR)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 4)
+		row.add_theme_constant_override("v_separation", 4)
+		_actions.add_child(row)
+		for b in sec["buttons"]:
+			var btn := Button.new()
+			btn.text = b["text"]
+			btn.tooltip_text = b.get("tip", "")
+			btn.disabled = b.get("disabled", false)
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.add_theme_font_size_override("font_size", 12)
+			if b.get("pressed", false):
+				btn.toggle_mode = true
+				btn.button_pressed = true
+			btn.pressed.connect(_on_action.bind(b["call"]))
+			row.add_child(btn)
+			_action_buttons.append(btn)
+
+
+func _on_action(action: Callable) -> void:
+	action.call()
+	_timer = 0.0  # meteen bijwerken
+
+
+func _split_and_select(u: Unit) -> void:
+	var other := Flights.split(u)
+	if other != null:
+		main.select_units([u, other], u)
 
 
 # ------------------------------------------------------------------ vijandelijk contact
@@ -263,6 +507,7 @@ func _enemy_text(u: Unit, q: int) -> String:
 
 	var seen_by := PackedStringArray()
 	var in_range := PackedStringArray()
+	var aimed := PackedStringArray()
 	for s in Sim.units:
 		if not s.alive or s.team != Sim.BLUE:
 			continue
@@ -270,6 +515,8 @@ func _enemy_text(u: Unit, q: int) -> String:
 			seen_by.append("%s (%s)" % [s.display_name, QUALITY_NAMES.get(s.radar_quality, "?")])
 		if s.max_ammo > 0 and s.ammo > 0 and s.can_engage(u) and s.pos.distance_to(u.pos) <= s.weapon_range_km:
 			in_range.append(s.display_name)
+		if s.priority_target == u:
+			aimed.append(s.display_name)
 	var sensor_lines := PackedStringArray()
 	sensor_lines.append("Gezien door " + (", ".join(seen_by) if not seen_by.is_empty() else "niemand"))
 	if q >= 3:
@@ -284,6 +531,8 @@ func _enemy_text(u: Unit, q: int) -> String:
 		if m.alive and m.kind == Unit.Kind.INTERCEPTOR and m.team == Sim.BLUE and (m as Missile).target == u:
 			var sh: Unit = (m as Missile).shooter
 			shooters.append(sh.display_name if is_instance_valid(sh) else "?")
+	if not aimed.is_empty():
+		task.append("[color=%s]Opgegeven doel van %s[/color]" % [WARN_HTML, ", ".join(aimed)])
 	if not shooters.is_empty():
 		task.append("[color=#ffd27a]Beschoten door %s[/color]" % ", ".join(shooters))
 	if not in_range.is_empty() and q >= 3:
@@ -328,14 +577,15 @@ func _fill_group() -> void:
 
 func _hint_text(u: Unit, own: bool) -> String:
 	if not own:
-		return "Je ziet alleen wat je sensoren weten. Esc: selectie weg"
+		return "Je ziet alleen wat je sensoren weten. Rechterklik met eigen eenheden op dit contact: doel. Esc: selectie weg"
+	if u.kind == Unit.Kind.BASE:
+		return "Rechterklik met vliegtuigen of schepen op een basis: landen of aanmeren"
 	var tips := PackedStringArray()
 	if u.movable:
-		tips.append("Rechterklik: " + ("varen" if u.kind == Unit.Kind.SHIP else "vliegen"))
+		tips.append("Rechterklik: erheen, op een vijand: doel, op een basis: landen")
 	if u.radar_range_km > 0.0:
-		tips.append("R: radar aan/uit")
+		tips.append("R: radar")
 	tips.append("F: volgen")
-	tips.append("Shift: meer selecteren")
 	return " · ".join(tips)
 
 
@@ -351,8 +601,17 @@ static func _count_text(n: int, one: String, many: String) -> String:
 	return "%d %s" % [n, one if n == 1 else many]
 
 
+## Speltijd als "1 u 45 min" of "12 min".
+static func _game_time(game_s: float) -> String:
+	var m := int(ceil(maxf(game_s, 0.0) / 60.0))
+	if m >= 60:
+		return "%d u %02d min" % [m / 60, m % 60]
+	return "%d min" % m
+
+
+## Echte tijd bij de huidige tijdsfactor, als "1 min 5 s" of "40 s".
 static func _real_time(game_s: float) -> String:
 	var real := int(ceil(maxf(game_s, 0.0) / Sim.time_factor))
 	if real >= 60:
-		return "%d min %d s" % [real / 60, real % 60]
-	return "%d s" % real
+		return "%d min %d s echt" % [real / 60, real % 60]
+	return "%d s echt" % real

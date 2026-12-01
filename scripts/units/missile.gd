@@ -100,6 +100,10 @@ func _resolve_impact() -> void:
 		Sim.effect.emit(pos, RED_COLOR)
 		if target_ok and Geo.flat_distance(pos, target.pos) < 3.0:
 			Sim.stats["impacts"] += 1
+			# wat op de basis staat, kan ook geraakt worden: alles tegelijk laten landen is riskant
+			for u in target.parked_units():
+				if Sim.rng.randf() < 0.5:
+					u.take_hit("een kruisraket op %s" % target.display_name)
 			target.take_hit("kruisraket")
 	elif kind == Kind.ARM:
 		if not target_ok:

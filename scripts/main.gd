@@ -3,12 +3,14 @@ extends Node3D
 ## Start met:  godot --path .            (spelen)
 ##             godot --headless --path . -- --autotest   (simulatie draaien zonder beeld en uitslag printen)
 ##             godot --path . -- --inputtest             (besturing testen met nagemaakte muisklikken)
+##             godot --headless --path . -- --featuretest  (bouwen, landen, brandstof, koppels en doelen testen)
 
 const MAP_PATH := "res://data/noordzee.json"
 
 var camera: RtsCamera
 var hud: Hud
 var red_ai: RedAI
+var order_lines: OrderLines
 var selection: Array[Unit] = []   ## alles wat geselecteerd is
 var selected: Unit = null          ## de eerste daarvan; die staat in het infopaneel
 
@@ -34,6 +36,8 @@ func _ready() -> void:
 	camera.focus_on(Geo.to_map(54.1, 4.6), 760.0)
 
 	Scenario.spawn_blue()
+	order_lines = OrderLines.new()
+	add_child(order_lines)
 	red_ai = RedAI.new()
 	add_child(red_ai)
 
@@ -50,6 +54,8 @@ func _ready() -> void:
 		_run_autotest.call_deferred()
 	elif "--inputtest" in args:
 		add_child(load("res://tests/input_test.gd").new())
+	elif "--featuretest" in args:
+		add_child(load("res://tests/feature_test.gd").new())
 	elif _parse_shot_args(args):
 		_take_shot.call_deferred()
 
@@ -73,6 +79,7 @@ func _setup_environment() -> void:
 
 func _process(_delta: float) -> void:
 	_prune_selection()
+	order_lines.show_for(selection)
 
 
 # ------------------------------------------------------------------ invoer
@@ -276,12 +283,32 @@ func _toggle_radar() -> void:
 		Sim.say("%d radars %s" % [radars.size(), "aan" if on else "uit"])
 
 
-## Rechterklik: alles wat kan bewegen gaat erheen. Een groep verdeelt zich rond het punt.
+## Rechterklik. Op een vijandelijk contact: dat wordt het doel (jagers vliegen erop af).
+## Op een eigen basis: landen of aanmeren. Anders: erheen; wie op de grond staat, stijgt op of vaart uit.
+## Een groep verdeelt zich rond het punt.
 func _order_move(screen: Vector2) -> void:
-	var movers: Array[Unit] = []
-	for u in _own_selection():
-		if u.movable:
-			movers.append(u)
+	var own := _own_selection()
+	if own.is_empty():
+		return
+	var enemy := _enemy_at(screen)
+	if enemy != null:
+		var shooters := own.filter(func(u): return u.max_ammo > 0)
+		if not shooters.is_empty():
+			for u in shooters:
+				u.order_attack(enemy)
+			var who: String = shooters[0].display_name if shooters.size() == 1 else "%d eenheden" % shooters.size()
+			Sim.say("%s: doel %s" % [who, enemy.seen_name(Sim.BLUE)], Unit.WARN_COLOR)
+			_on_effect(enemy.position, Unit.RED_COLOR)
+			return
+	var base := _own_base_at(screen)
+	if base != null:
+		var users := own.filter(func(u): return u.movable and u.can_use_base(base))
+		if not users.is_empty():
+			for u in users:
+				u.order_return(base)
+			_on_effect(base.position, Unit.SELECT_COLOR)
+			return
+	var movers := own.filter(func(u): return u.movable)
 	if movers.is_empty():
 		return
 	var from := camera.project_ray_origin(screen)
@@ -296,9 +323,38 @@ func _order_move(screen: Vector2) -> void:
 	var spread := 0.0 if n == 1 else 6.0 * sqrt(float(n))  # km
 	for i in n:
 		var a := TAU * i / n
-		var u := movers[i]
-		u.destination = Vector3(p.x + cos(a) * spread, u.cruise_alt_km, p.z + sin(a) * spread)
+		movers[i].order_move(Vector3(p.x + cos(a) * spread, 0.0, p.z + sin(a) * spread))
 	_on_effect(Vector3(p.x, 0.0, p.z), Unit.SELECT_COLOR)
+
+
+## Een vijandelijk contact onder de muis (binnen 24 pixels) dat je radar ziet.
+func _enemy_at(screen: Vector2) -> Unit:
+	return _nearest_on_screen(screen, func(u): return u.team != Sim.BLUE and Sim.quality(Sim.BLUE, u) > 0)
+
+
+## Een eigen basis onder de muis.
+func _own_base_at(screen: Vector2) -> Unit:
+	return _nearest_on_screen(screen, func(u): return u.team == Sim.BLUE and u.kind == Unit.Kind.BASE)
+
+
+func _nearest_on_screen(screen: Vector2, accept: Callable) -> Unit:
+	var best: Unit = null
+	var best_d := 24.0
+	for u in Sim.units:
+		if not u.alive or u.kind == Unit.Kind.INTERCEPTOR or not accept.call(u):
+			continue
+		if camera.is_position_behind(u.global_position):
+			continue
+		var d := camera.unproject_position(u.global_position).distance_to(screen)
+		if d < best_d:
+			best_d = d
+			best = u
+	return best
+
+
+## Vanuit het infopaneel: precies deze eenheden selecteren.
+func select_units(list: Array, primary: Unit = null) -> void:
+	_set_selection(list, primary)
 
 
 func _on_effect(at: Vector3, color: Color) -> void:
@@ -388,11 +444,15 @@ func _find_own(k: Unit.Kind) -> Unit:
 #   --box=x1,y1,x2,y2       een sleepbox in schermpixels: selecteert wat erin valt en tekent hem
 #   --slim                  de AWACS-regel van de autotest ook hier toepassen tijdens het opwarmen
 #   --move=x,y --after=s    rechterklik op dat schermpunt voor de selectie, dan s seconden speltijd verder
+#   --queue="Basis:id;..."  bij de start bouwen, bijvoorbeeld "Vliegbasis Leeuwarden:koppel"
+#   --attack="A>B"          eenheid A krijgt B als opgegeven doel (na het opwarmen)
 
 var _shot_follow := false
 var _shot_box := Rect2()
 var _shot_move = null
 var _shot_after := 0.0
+var _shot_queue := ""
+var _shot_attack := ""
 
 func _parse_shot_args(args: PackedStringArray) -> bool:
 	for a in args:
@@ -409,6 +469,10 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 			_shot_move = Vector2(m[0].to_float(), m[1].to_float())
 		elif a.begins_with("--after="):
 			_shot_after = a.substr(8).to_float()
+		elif a.begins_with("--queue="):
+			_shot_queue = a.substr(8)
+		elif a.begins_with("--attack="):
+			_shot_attack = a.substr(9)
 		elif a.begins_with("--box="):
 			var b := a.substr(6).split(",")
 			_shot_box = Rect2(b[0].to_float(), b[1].to_float(), 0, 0).expand(Vector2(b[2].to_float(), b[3].to_float()))
@@ -420,9 +484,21 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 	return _shot_path != ""
 
 
+func _named(n: String) -> Unit:
+	for u in Sim.units:
+		if u.alive and u.display_name == n.strip_edges():
+			return u
+	return null
+
+
 func _take_shot() -> void:
 	Sim.running = false
 	var slim := "--slim" in OS.get_cmdline_user_args()
+	for item in _shot_queue.split(";", false):
+		var parts := item.split(":")
+		var b := _named(parts[0])
+		if b:
+			Production.queue(b, parts[1])
 	for i in int(_shot_warmup / 2.0):
 		if slim:
 			_slim_awacs()
@@ -445,11 +521,17 @@ func _take_shot() -> void:
 	if _shot_box.size != Vector2.ZERO:
 		_box_select(_shot_box, false)
 		hud.select_box.show_rect(_shot_box)
+	if _shot_attack != "":
+		var ab := _shot_attack.split(">")
+		var a := _named(ab[0])
+		var t := _named(ab[1])
+		if a and t:
+			a.order_attack(t)
 	if _shot_move != null:
 		_order_move(_shot_move)
-		for i in int(_shot_after / 2.0):
-			Sim.tick(2.0)
-		Sim.alpha = 1.0
+	for i in int(_shot_after / 2.0):
+		Sim.tick(2.0)
+	Sim.alpha = 1.0
 	for i in 10:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()

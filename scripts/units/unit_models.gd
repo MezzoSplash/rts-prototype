@@ -28,8 +28,9 @@ static func build_into(parent: Node3D, kind: Unit.Kind, team := 0, single := fal
 			if single:
 				_jet(parent, Vector3.ZERO, body)
 			else:
-				for side in [-0.08, 0.08]:  # twee jets, 160 m uit elkaar
-					_jet(parent, Vector3(side, 0, side * 0.5), body)
+				# vier plekken in formatie, 160 m uit elkaar; de eenheid laat er zoveel zien als ze toestellen heeft
+				for at in [Vector3(-0.08, 0, -0.04), Vector3(0.08, 0, 0.04), Vector3(-0.24, 0, 0.12), Vector3(0.24, 0, 0.2)]:
+					_jet(parent, at, body)
 		Unit.Kind.AWACS:
 			_part(parent, _box(0.0045, 0.0045, 0.046), WHITE, Vector3.ZERO)
 			_part(parent, _box(0.044, 0.001, 0.008), WHITE, Vector3(0, 0, 0.002))

@@ -23,6 +23,7 @@ var units: Array[Unit] = []
 var contacts: Array[Dictionary] = [{}, {}]   ## per team: { Unit: kwaliteit 1..3 }
 var engaged := {}                ## { doel: aantal onderscheppers onderweg }
 var stats := {"intercepted": 0, "impacts": 0, "lost": 0, "fired": 0, "missed": 0, "kills": 0}
+var budget: Array[float] = [0.0, 0.0]     ## per team, in mln; bases leveren elk uur speltijd bij
 var rng := RandomNumberGenerator.new()
 
 var _accum := 0.0
@@ -71,6 +72,7 @@ func _process(delta: float) -> void:
 ## Eén simulatiestap van dt seconden speltijd.
 func tick(dt: float) -> void:
 	game_time += dt
+	_collect_income(dt)
 	for u in units:
 		u.prev_pos = u.pos
 	for u in units.duplicate():
@@ -83,6 +85,22 @@ func tick(dt: float) -> void:
 			u.sim_engage(dt)
 	_cleanup()
 	ticked.emit()
+
+
+## Elke basis levert budget per uur speltijd, naar rato van haar staat: een beschadigde basis levert minder.
+func _collect_income(dt: float) -> void:
+	for u in units:
+		if u.alive and u.income_per_hour > 0.0:
+			budget[u.team] += u.income_per_hour * float(u.health) / u.max_health * dt / 3600.0
+
+
+## Wat alle bases van een team samen per uur speltijd leveren.
+func income_per_hour(team: int) -> float:
+	var total := 0.0
+	for u in units:
+		if u.alive and u.team == team and u.income_per_hour > 0.0:
+			total += u.income_per_hour * float(u.health) / u.max_health
+	return total
 
 
 func _update_sensors() -> void:

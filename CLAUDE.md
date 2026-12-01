@@ -22,7 +22,9 @@ Het volledige ontwerp staat in `docs/design-document.md`. De levende versie staa
 
 Luchtverdediging boven de Noordzee. Blauw (speler) verdedigt drie bases aan de Nederlandse kust met een EWR, twee SAM's, een fregat, een AWACS en twee koppels jagers. Rood stuurt elke 90 echte seconden een groter wordende golf kruisraketten uit het noorden. Vanaf golf 2 komen er ARM's en koppels jagers mee die op de AWACS jagen. De poort voor fase 2: voelt radar aan/uit spannend?
 
-Besturing: klik of sleep een box om te selecteren, Shift om toe te voegen, rechterklik om de selectie te sturen, R voor de radar van de hele selectie. Linksonder staat een infopaneel met een draaiend model, sensoren, bewapening en huidig doel. Vijandelijke contacten kun je aanklikken; het paneel toont dan alleen wat blauw weet.
+Besturing: klik of sleep een box om te selecteren, Shift om toe te voegen, R voor de radar van de hele selectie. Rechterklik: erheen, op een vijand = opgegeven doel, op een eigen basis = landen of aanmeren. Linksonder staat een infopaneel met een draaiend model, sensoren, bewapening, brandstof en huidig doel, plus knoppen (bouwen, opstijgen, landen, bewapening, splitsen/samenvoegen, doel kiezen). Vijandelijke contacten kun je aanklikken; het paneel toont dan alleen wat blauw weet.
+
+Economie en logistiek: budget met inkomen per basis (`Sim.budget`), bouwen op bases (`scripts/sim/production.gd`), brandstof voor blauwe vliegtuigen, herladen alleen op de grond (vliegtuigen) of in de haven (schepen), drie loadouts voor jagers en vluchten van 1 tot 4 toestellen (`scripts/sim/flights.gd`).
 
 ## Techniek
 
@@ -34,6 +36,9 @@ Besturing: klik of sleep een box om te selecteren, Shift om toe te voegen, recht
 - Drie niveaus van zicht: 1 = contact (EWR), 2 = geïdentificeerd (AWACS), 3 = vuurklaar (SAM, fregat, jagers). Alleen op niveau 3 schieten; sporen worden gedeeld (datalink).
 - Passieve sensor (`passive_range_km`, nu alleen rode jagers): ziet zendende radars van de tegenstander op niveau 1. Daarmee vinden rode jagers een AWACS die zendt. Elke sensor houdt in `tracks` bij wat hij deze stap ziet; het infopaneel leest dat uit.
 - Een koppel jagers heeft `health` 2: elke treffer kost één toestel. Onderscheppers van rood zijn altijd zichtbaar voor blauw (raketwaarschuwing).
+- Bases zijn eenheden (`Kind.BASE`) met `can_land`, `can_dock`, `income_per_hour`, `build_options` en `build_queue`. Wat op een basis staat, heeft `parked_at`; onderweg erheen `return_to`. Orders gaan via `order_move`, `order_return`, `order_attack` en `clear_target` op de eenheid.
+- Verwijzingen naar bases en doelen kunnen naar opgeruimde objecten wijzen: controleer met `is_instance_valid` voordat je ze aan een getypeerde variabele of parameter geeft.
+- `scripts/world/land.gd` weet waar land is (uit dezelfde driehoeken als de kaart).
 - De rode AI (`scripts/ai/red_ai.gd`) stuurt de jagers: AWACS eerst, blauwe jagers binnen 200 km, anders wachten boven de Noordzee; na 90 minuten speltijd of zonder raketten terug naar het noorden.
 - Alle eenheidsgetallen staan in `scripts/units/unit_factory.gd`.
 - Kaartdata: Natural Earth (publiek domein), omgezet naar `data/noordzee.json`.
@@ -48,7 +53,8 @@ Besturing: klik of sleep een box om te selecteren, Shift om toe te voegen, recht
 ./start.sh                                          # ophalen, importeren en spelen (wat de maker gebruikt)
 godot --headless --path . -- --autotest            # zonder speler
 godot --headless --path . -- --autotest --slim     # AWACS-radar uit bij vijandelijke jagers in de buurt
-godot --path . -- --inputtest                      # klikken, slepen, Shift, rechterklik, R (venster nodig; in een container: xvfb-run)
+godot --headless --path . -- --featuretest         # bouwen, landen, aanmeren, brandstof, bewapening, koppels, doelen
+godot --path . -- --inputtest                      # klikken, slepen, Shift, rechterklik, R, paneelknop (venster nodig; in een container: xvfb-run)
 godot --path . -- --shot=shot.png --warmup=3030 --cam=54.1,4.4,180 --select="Fregat Noord"
 ```
 
@@ -58,8 +64,8 @@ Een nieuwe kloon eerst importeren (`godot --headless --path . --import`), anders
 
 - Rode jagers laten uitwijken voor bekende (zendende) SAM's, zodat een SAM met de radar uit een hinderlaag wordt
 - Staande orders (vuren vrij/vast, radar alleen bij contact) en missies voor blauwe jagers
-- Schepen om land heen laten varen
-- Brandstof voor blauwe vliegtuigen
+- Bevoorrading (raketten kosten geld) en commandocapaciteit uit het design document
+- Schepen om land heen laten varen (`Land.is_land` bestaat al)
 - Bommenwerpers die de kruisraketten afvuren
 - Echte 3D-modellen op dezelfde schaal
 - Daarna fase 2: stuk Noordzee, 1 tegen 1 online, basis bouwen
