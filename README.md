@@ -6,6 +6,22 @@ Getest met **Godot 4.7.2**.
 
 ## Starten
 
+Vanuit de terminal (Linux of macOS; op Windows in Git Bash):
+
+```
+./start.sh
+```
+
+Dat haalt de nieuwste versie van GitHub, zoekt Godot, importeert het project als er nieuwe code is en start het spel. Alles wat je erachter typt, gaat naar Godot: `./start.sh -e` opent de editor.
+
+Godot zoekt hij in je PATH, in `/Applications` (macOS), als Flatpak, en als losse download in `~/Downloads`. Staat hij ergens anders, geef dan het pad op:
+
+```
+GODOT=/pad/naar/Godot ./start.sh
+```
+
+Of in Godot zelf:
+
 1. Open Godot en kies **Import**, selecteer `project.godot`.
 2. Druk op **F5**.
 

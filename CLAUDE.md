@@ -45,6 +45,7 @@ Besturing: klik of sleep een box om te selecteren, Shift om toe te voegen, recht
 - Godot heeft hier geen geluidskaart nodig; de melding `ERR_CANT_OPEN` over ALSA kun je negeren.
 
 ```
+./start.sh                                          # ophalen, importeren en spelen (wat de maker gebruikt)
 godot --headless --path . -- --autotest            # zonder speler
 godot --headless --path . -- --autotest --slim     # AWACS-radar uit bij vijandelijke jagers in de buurt
 godot --path . -- --inputtest                      # klikken, slepen, Shift, rechterklik, R (venster nodig; in een container: xvfb-run)
