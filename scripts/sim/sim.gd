@@ -1,0 +1,137 @@
+extends Node
+## De simulatie (autoload "Sim").
+##
+## Rekent in vaste stappen, los van het beeld: TICK_RATE stappen per echte seconde.
+## Elke stap duurt time_factor / TICK_RATE seconden speltijd (bij x20: 2 seconden).
+## Het beeld schuift tussen de laatste twee stappen (alpha), zodat alles vloeiend beweegt.
+## Later kan deze klasse op een server draaien; het beeld leest alleen pos, prev_pos en contacts.
+
+signal ticked
+signal event_message(text: String, color: Color)
+signal effect(at: Vector3, color: Color)
+
+const TICK_RATE := 10.0
+const BLUE := 0
+const RED := 1
+
+var time_factor := 20.0          ## 1 echte seconde = 20 seconden speltijd
+var game_time := 0.0             ## seconden speltijd sinds de start
+var alpha := 0.0                 ## 0..1 tussen de laatste twee stappen
+var running := true
+var world: Node3D
+var units: Array[Unit] = []
+var contacts: Array[Dictionary] = [{}, {}]   ## per team: { Unit: kwaliteit 1..3 }
+var engaged := {}                ## { doel: aantal onderscheppers onderweg }
+var stats := {"intercepted": 0, "impacts": 0, "lost": 0, "fired": 0, "missed": 0}
+var rng := RandomNumberGenerator.new()
+
+var _accum := 0.0
+var _announced := {}
+
+
+func _ready() -> void:
+	rng.seed = 20261201
+
+
+func add_unit(u: Unit) -> Unit:
+	units.append(u)
+	u.prev_pos = u.pos
+	u.position = u.pos
+	u.build_visuals()
+	if world:
+		world.add_child(u)
+	return u
+
+
+func say(text: String, color := Color(0.85, 0.9, 1.0)) -> void:
+	event_message.emit(text, color)
+
+
+func quality(viewer_team: int, u: Unit) -> int:
+	if u.team == viewer_team:
+		return 3
+	return contacts[viewer_team].get(u, 0)
+
+
+func _process(delta: float) -> void:
+	if not running:
+		return
+	var step := 1.0 / TICK_RATE
+	_accum += delta
+	var n := 0
+	while _accum >= step and n < 4:
+		_accum -= step
+		tick(step * time_factor)
+		n += 1
+	if _accum >= step:
+		_accum = 0.0  # pc te traag: liever overslaan dan eindeloos inhalen
+	alpha = clampf(_accum / step, 0.0, 1.0)
+
+
+## Eén simulatiestap van dt seconden speltijd.
+func tick(dt: float) -> void:
+	game_time += dt
+	for u in units:
+		u.prev_pos = u.pos
+	for u in units.duplicate():
+		if u.alive:
+			u.sim_tick(dt)
+	_update_sensors()
+	_update_engaged()
+	for u in units.duplicate():
+		if u.alive:
+			u.sim_engage(dt)
+	_cleanup()
+	ticked.emit()
+
+
+func _update_sensors() -> void:
+	var seen: Array[Dictionary] = [{}, {}]
+	for s in units:
+		if not s.alive or not s.emitting or s.radar_range_km <= 0.0:
+			continue
+		var c: Dictionary = seen[s.team]
+		var antenna := s.antenna_m + s.pos.y * 1000.0
+		for t in units:
+			if not t.alive or t.team == s.team or t.kind == Unit.Kind.INTERCEPTOR:
+				continue
+			var d := Geo.flat_distance(s.pos, t.pos)
+			if d > s.radar_range_km * t.detect_factor:
+				continue
+			if d > Geo.radar_horizon_km(antenna, maxf(t.pos.y * 1000.0, t.height_m)):
+				continue
+			c[t] = maxi(c.get(t, 0), s.radar_quality)
+	contacts = seen
+	_announce_new_threats()
+
+
+func _announce_new_threats() -> void:
+	for t in contacts[BLUE]:
+		if _announced.has(t) or not is_instance_valid(t):
+			continue
+		var q: int = contacts[BLUE][t]
+		if t.kind == Unit.Kind.ARM and q >= 2:
+			_announced[t] = true
+			var m := t as Missile
+			var target_name: String = m.target.display_name if is_instance_valid(m.target) else "?"
+			say("ARM op grote hoogte, vliegt op de radar van %s af" % target_name, Color(1.0, 0.6, 0.2))
+
+
+func _update_engaged() -> void:
+	engaged.clear()
+	for u in units:
+		if u.alive and u.kind == Unit.Kind.INTERCEPTOR:
+			var m := u as Missile
+			if is_instance_valid(m.target):
+				engaged[m.target] = engaged.get(m.target, 0) + 1
+
+
+func _cleanup() -> void:
+	var keep: Array[Unit] = []
+	for u in units:
+		if u.alive:
+			keep.append(u)
+		else:
+			_announced.erase(u)
+			u.queue_free()
+	units = keep
