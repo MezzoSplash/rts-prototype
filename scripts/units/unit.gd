@@ -3,12 +3,14 @@ extends Node3D
 ## Eén eenheid. De simulatie gebruikt alleen de getallen hieronder en pos/prev_pos;
 ## _process tekent het model (op ware grootte), het symbool, de naam en de radarringen.
 
-enum Kind { EWR, SAM, SHIP, FIGHTER, AWACS, BASE, CRUISE_MISSILE, ARM, INTERCEPTOR }
+enum Kind { EWR, SAM, SHIP, FIGHTER, AWACS, BASE, CRUISE_MISSILE, ARM, INTERCEPTOR, TANK, BOAT }
 
 const KIND_NAMES := {
 	Kind.EWR: "Vroegtijdige-waarschuwingsradar (EWR)",
 	Kind.SAM: "Luchtverdediging (SAM)",
 	Kind.SHIP: "Luchtverdedigingsfregat",
+	Kind.TANK: "Gevechtstank",
+	Kind.BOAT: "Motortorpedoboot",
 	Kind.FIGHTER: "Jagers (koppel van twee)",
 	Kind.AWACS: "Vliegende radar (AWACS)",
 	Kind.BASE: "Basis (doelwit)",
@@ -43,6 +45,9 @@ var model_size_km := 0.05            ## echte lengte, om te wisselen tussen mode
 var speed_kmh := 0.0
 var cruise_alt_km := 0.0
 var speed_idx := 2                        ## index in UnitFactory.SPEED_STEPS
+var ground := 0                           ## 1 = alleen land, 2 = alleen water, 0 = lucht, maakt niet uit
+var ammo_noun := "raketten"               ## wat er in het wapenmagazijn ligt, voor het paneel
+var model_note := ""                      ## basis: "haven" of "vliegbasis", voor de regel onder het plaatje
 var movable := false
 var destination = null               ## Vector3 of null
 var loiter_radius_km := 0.0          ## vliegtuigen cirkelen rond hun bestemming
@@ -112,6 +117,30 @@ const BINGO_RESERVE_S := 900.0       ## 15 minuten speltijd reserve: dan keren v
 const REFUEL_FULL_S := 1200.0        ## 20 minuten speltijd om op de grond vol te tanken
 const FLIGHT_NAMES := ["", "Jager (één toestel)", "Jagers (koppel van twee)", "Jagers (vlucht van drie)", "Jagers (vlucht van vier)"]
 const MAX_JETS := 4
+
+
+## Eén regel over deze eenheid, voor de tab Status: staat, snelheid en waar hij is.
+## Ook bruikbaar zonder paneel, zodat een test kan controleren dat de tab niet leeg is.
+func status_text() -> String:
+	var bits := PackedStringArray()
+	bits.append("staat %d/%d" % [health, max_health])
+	if movable:
+		if destination == null:
+			bits.append("stil")
+		else:
+			bits.append("%d km/u onderweg" % int(move_speed_kmh()))
+	else:
+		bits.append("ligt stil")
+	var p := pos
+	var ll := Geo.to_latlon(p)
+	bits.append(("positie %.1f° N %.1f° O" % [ll.x, ll.y]).replace(".", ","))
+	if ground == 1:
+		bits.append("op land")
+	elif ground == 2:
+		bits.append("op water")
+	if parked_at != null and is_instance_valid(parked_at):
+		bits.append("aan de grond op %s" % parked_at.display_name if is_aircraft() else "in de haven van %s" % parked_at.display_name)
+	return " · ".join(bits)
 
 
 func kind_name() -> String:
@@ -265,6 +294,7 @@ func rwr_peak() -> Dictionary:
 
 
 func _move(dt: float) -> void:
+	var before := pos
 	var step := move_speed_kmh() * dt / 3600.0
 	var dest: Vector3 = destination
 	var flat := Vector2(dest.x - pos.x, dest.z - pos.z)
@@ -294,6 +324,21 @@ func _move(dt: float) -> void:
 	pos.x += flat.x / dist * step
 	pos.z += flat.y / dist * step
 	pos.y = cruise_alt_km
+	_keep_on_ground(before)
+
+
+## Een tank hoort op land, een boot op water. Zou de stap het verkeerde terrein in gaan, dan blijft hij
+## staan op de kust en vervalt de opdracht; dat is beter dan een tank die over zee rijdt.
+func _keep_on_ground(before: Vector3) -> void:
+	if ground == 0:
+		return
+	var want_land := ground == 1
+	if Land.is_land(pos) == want_land:
+		return
+	pos = before
+	destination = null
+	if team == Sim.BLUE:
+		Sim.say("%s: daar kan hij niet komen" % display_name, WARN_COLOR)
 
 
 # ------------------------------------------------------------------ orders (van de speler of de AI)
