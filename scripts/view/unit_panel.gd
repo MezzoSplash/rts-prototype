@@ -198,6 +198,8 @@ func _core_line(u: Unit) -> String:
 			parts.append("%d km/u" % int(u.move_speed_kmh()))
 	if u.max_fuel_s > 0.0:
 		parts.append("brandstof %s" % _game_time(u.fuel_s))
+	if u.below_own_horizon():
+		parts.append("onder de horizon")  # staat ook in de tab Vlucht, maar dit wil je meteen zien
 	elif u.max_ammo > 0 and u.kind != Unit.Kind.BASE:
 		parts.append("%d/%d raketten" % [u.ammo, u.max_ammo])
 	return " · ".join(parts)
@@ -214,7 +216,7 @@ func _groups_for_tab(groups: Array, u: Unit) -> Array:
 		1:
 			titles = ["Bewapening", "Bewapening (kiezen kan op de grond)", "Doel kiezen (of rechterklik op een vijand)"]
 		2:
-			titles = ["Opdracht", "Vlucht", "Naverbrander aan/uit (B)"]
+			titles = ["Opdracht", "Vlucht", "Naverbrander aan/uit (B)", "Kruishoogte", "Kruissnelheid"]
 	var out: Array = []
 	for g in groups:
 		if g["title"] in titles:
@@ -489,6 +491,14 @@ func _flight_text(u: Unit) -> String:
 				int(u.move_speed_kmh()), int(u.fuel_s / 60.0)])
 		fuel.append("Aanzetten kost vier keer zoveel brandstof en vijandelijke radars zien je %d%% verder" % int(round((UnitFactory.AFTERBURNER_DETECT - 1.0) * 100.0)))
 		_section(out, "Brandstof", "\n".join(fuel))
+	if u.is_aircraft() and u.radar_range_km > 0.0:
+		var h := PackedStringArray()
+		h.append("Op %s hoogte ziet je radar een laag doel tot %d km" % [u.alt_text(), int(u.own_horizon_km())])
+		if u.below_own_horizon():
+			h.append("[color=%s]Onder je eigen horizon: je ziet minder ver dan je radar kan, en de vijand ziet jou later[/color]" % WARN_HTML)
+		else:
+			h.append("De horizon is geen beperking op deze hoogte; lager vliegen maakt je wel kleiner voor de vijand")
+		_section(out, "Horizon", "\n".join(h))
 	if u.movable:
 		_section(out, "Beweging", _move_text(u))
 	elif u.max_ammo <= 0 and u.radar_range_km > 0.0:
@@ -711,6 +721,26 @@ func _own_actions(u: Unit) -> Array:
 			problem = "Dit toestel heeft geen brandstof aan boord"
 		elif not can and not u.afterburner:
 			problem = "Brandstof te krap: onder %d min speltijd gaat hij niet aan" % int(UnitFactory.AFTERBURNER_MIN_FUEL_S / 60.0)
+		# Kruishoogte en kruissnelheid in vaste stappen: laag vliegen houdt je onder de radarhorizon van
+		# de vijand, maar knijpt je eigen radar af; sneller vliegen kost meer brandstof.
+		if u.is_aircraft() and u.max_fuel_s > 0.0:
+			var alt: Array = []
+			var cur := u.alt_step_index()
+			for i in UnitFactory.ALT_STEPS.size():
+				var km: float = UnitFactory.ALT_STEPS[i]
+				alt.append({"key": "alt%d" % i, "text": ("%.1f" % km).replace(".", ",") + " km",
+					"pressed": i == cur,
+					"tip": "Kruishoogte %.1f km: je radar ziet een laag doel dan tot %d km" % [km, int(Geo.radar_horizon_km(u.antenna_m + km * 1000.0, Unit.LOW_TARGET_M))],
+					"call": func(): u.set_alt_km(km)})
+			out.append({"title": "Kruishoogte", "buttons": alt})
+			var spd: Array = []
+			for i in UnitFactory.SPEED_STEPS.size():
+				var f: float = UnitFactory.SPEED_STEPS[i]
+				spd.append({"key": "spd%d" % i, "text": "%d km/u" % int(round(u.speed_kmh * f / 10.0) * 10.0),
+					"pressed": i == u.speed_idx,
+					"tip": "Rustig/hard: sneller is eerder bij het doel, maar kost meer brandstof" if f > 1.0 else "Zuiniger, maar je komt later",
+					"call": func(): u.set_speed_step(i)})
+			out.append({"title": "Kruissnelheid", "buttons": spd})
 		ab.append({"key": "ab", "text": "Naverbrander", "pressed": u.afterburner,
 			"disabled": not can and not u.afterburner,
 			"tip": problem if problem != "" else

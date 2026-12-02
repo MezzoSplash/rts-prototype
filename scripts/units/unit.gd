@@ -42,6 +42,7 @@ var model_size_km := 0.05            ## echte lengte, om te wisselen tussen mode
 
 var speed_kmh := 0.0
 var cruise_alt_km := 0.0
+var speed_idx := 2                        ## index in UnitFactory.SPEED_STEPS
 var movable := false
 var destination = null               ## Vector3 of null
 var loiter_radius_km := 0.0          ## vliegtuigen cirkelen rond hun bestemming
@@ -375,9 +376,48 @@ func _tick_parked(dt: float) -> void:
 
 ## De snelheid waarmee hij nu vliegt: met de naverbrander erbij.
 func move_speed_kmh() -> float:
+	var base := speed_kmh * float(UnitFactory.SPEED_STEPS[clampi(speed_idx, 0, UnitFactory.SPEED_STEPS.size() - 1)])
 	if afterburner and kind == Kind.FIGHTER:
-		return speed_kmh * UnitFactory.AFTERBURNER_SPEED
-	return speed_kmh
+		return base * UnitFactory.AFTERBURNER_SPEED
+	return base
+
+
+## De eigen radarhorizon tegen een laagvliegend doel op de huidige hoogte. Dit is de grens die je voelt
+## als je laag gaat: een kruisraket op 30 m zie je van 100 m hoogte maar 64 km ver, van 8 km bijna 400.
+func own_horizon_km() -> float:
+	return Geo.radar_horizon_km(antenna_m + cruise_alt_km * 1000.0, LOW_TARGET_M)
+
+
+## Vliegt hij zo laag dat zijn eigen radar wordt afgeknepen? Dan waarschuwt het paneel.
+func below_own_horizon() -> bool:
+	return is_aircraft() and radar_range_km > 0.0 and own_horizon_km() < radar_range_km * 0.95
+
+
+## Kruishoogte kiezen: alleen de stappen uit de fabriek, en de eenheid gaat meteen naar die hoogte.
+func set_alt_km(km: float) -> void:
+	if not is_aircraft():
+		return
+	var best: float = UnitFactory.ALT_STEPS[0]
+	for h in UnitFactory.ALT_STEPS:
+		if absf(float(h) - km) < absf(best - km):
+			best = float(h)
+	cruise_alt_km = best
+	if parked_at == null:
+		pos.y = cruise_alt_km
+
+
+## Kruissnelheid kiezen: een van de vaste stappen.
+func set_speed_step(i: int) -> void:
+	speed_idx = clampi(i, 0, UnitFactory.SPEED_STEPS.size() - 1)
+
+
+## Welke stap hoort bij de huidige hoogte (voor de knoppen in het paneel).
+func alt_step_index() -> int:
+	var best := 0
+	for i in UnitFactory.ALT_STEPS.size():
+		if absf(float(UnitFactory.ALT_STEPS[i]) - cruise_alt_km) < absf(float(UnitFactory.ALT_STEPS[best]) - cruise_alt_km):
+			best = i
+	return best
 
 
 ## Hoeveel anderen hem zien: een brandende naverbrander is een fakkel.
@@ -405,7 +445,10 @@ func can_afterburner() -> bool:
 
 
 func _burn_fuel(dt: float) -> void:
-	var burn := dt * (UnitFactory.AFTERBURNER_BURN if afterburner else 1.0)
+	# Sneller vliegen kost meer brandstof, ook zonder naverbrander.
+	var burn := dt * float(UnitFactory.SPEED_STEPS[clampi(speed_idx, 0, UnitFactory.SPEED_STEPS.size() - 1)])
+	if afterburner:
+		burn *= UnitFactory.AFTERBURNER_BURN
 	fuel_s -= burn
 	if afterburner and fuel_s <= UnitFactory.AFTERBURNER_MIN_FUEL_S:
 		# Te krap om thuis te komen: zelf uitzetten en één keer waarschuwen.

@@ -69,6 +69,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--afterburnertest" in args:
 		add_child(load("res://tests/afterburner_test.gd").new())
+	elif "--cruisetest" in args:
+		add_child(load("res://tests/cruise_test.gd").new())
 	elif "--sensortest" in args:
 		add_child(load("res://tests/sensor_test.gd").new())
 	elif "--autotest" in args:
@@ -499,6 +501,7 @@ var _shot_after := 0.0
 var _shot_queue := ""
 var _shot_attack := ""
 var _shot_tab := -1
+var _shot_alt := -1.0
 
 func _parse_shot_args(args: PackedStringArray) -> bool:
 	for a in args:
@@ -523,6 +526,8 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 			_shot_attack = a.substr(9)
 		elif a.begins_with("--tab="):
 			_shot_tab = a.substr(6).to_int()
+		elif a.begins_with("--alt="):
+			_shot_alt = a.substr(6).replace(",", ".").to_float()
 		elif a.begins_with("--box="):
 			var b := a.substr(6).split(",")
 			_shot_box = Rect2(b[0].to_float(), b[1].to_float(), 0, 0).expand(Vector2(b[2].to_float(), b[3].to_float()))
@@ -574,6 +579,16 @@ func _take_shot() -> void:
 			camera.follow = selected
 	for i in 4:
 		await get_tree().process_frame
+	if _shot_alt >= 0.0:
+		var fly: Unit = selected if selected != null and selected.is_aircraft() else null
+		if fly == null:
+			for u in Sim.units:
+				if u.is_aircraft() and u.team == Sim.BLUE:
+					fly = u
+					break
+		if fly != null:
+			fly.set_alt_km(_shot_alt)
+			await get_tree().process_frame
 	if _shot_box.size != Vector2.ZERO:
 		_box_select(_shot_box, false)
 		hud.select_box.show_rect(_shot_box)
