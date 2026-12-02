@@ -10,6 +10,7 @@ const MAP_PATH := "res://data/noordzee.json"
 var camera: RtsCamera
 var hud: Hud
 var red_ai: RedAI
+var _cone_overlay: Control
 var order_lines: OrderLines
 var selection: Array[Unit] = []   ## alles wat geselecteerd is
 var selected: Unit = null          ## de eerste daarvan; die staat in het infopaneel
@@ -41,16 +42,28 @@ func _ready() -> void:
 	red_ai = RedAI.new()
 	add_child(red_ai)
 
+	add_child(EwReaction.new())  # vliegtuigen reageren op hun radarwaarschuwing
+
 	hud = Hud.new()
 	hud.camera = camera
 	hud.red_ai = red_ai
 	hud.main = self
 	add_child(hud)
+	# De radarkegel van een geselecteerde jager, als 2D-overlay in de HUD-laag: dat tekent altijd,
+	# ook waar een plat vlak op zee-niveau wegvalt.
+	_cone_overlay = Control.new()
+	_cone_overlay.set_script(load("res://scripts/view/radar_cone_overlay.gd"))
+	hud.add_child(_cone_overlay)
+	_cone_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cone_overlay.set("camera", camera)
+	_cone_overlay.set("units_source", func() -> Array: return selection)
 
 	Sim.say("Verdedig de drie bases. Kruisraketten vliegen laag en verschijnen pas laat op de kustradar.")
 
 	var args := OS.get_cmdline_user_args()
-	if "--autotest" in args:
+	if "--sensortest" in args:
+		add_child(load("res://tests/sensor_test.gd").new())
+	elif "--autotest" in args:
 		_run_autotest.call_deferred()
 	elif "--inputtest" in args:
 		add_child(load("res://tests/input_test.gd").new())

@@ -121,10 +121,25 @@ func _steer_fighters() -> void:
 			# naar het doel en er dan op 35 km omheen cirkelen: ruim binnen het wapenbereik van 80 km
 			f.destination = Vector3(target.pos.x, f.cruise_alt_km, target.pos.z)
 			f.loiter_radius_km = 35.0
+		elif _home_on_rwr(f):
+			pass  # op de peiling af: de radarwaarschuwing wijst de weg, geen positie nodig
 		else:
 			f.destination = Geo.to_map(PATROL_LAT, PATROL_LON, f.cruise_alt_km)
 			f.loiter_radius_km = 40.0
 	_fighters = keep
+
+
+## De radarwaarschuwing geeft geen positie, maar wel een peiling: daar vliegen we op af tot de eigen
+## radar (120 km, kegel naar voren) de zender oppikt. Zo blijft "radar aan = baken" werken.
+func _home_on_rwr(f: Unit) -> bool:
+	var peak := f.rwr_peak()
+	if peak.is_empty():
+		return false
+	var bearing := deg_to_rad(float(peak["bearing_deg"]))
+	var dir := Vector3(sin(bearing), 0.0, -cos(bearing))
+	f.destination = f.pos + dir * 120.0
+	f.loiter_radius_km = 0.0
+	return true
 
 
 ## Raketten of brandstof op: terug naar het noorden en van de kaart af.

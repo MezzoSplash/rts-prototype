@@ -48,10 +48,18 @@ var loiter_radius_km := 0.0          ## vliegtuigen cirkelen rond hun bestemming
 var home: Unit = null                ## eigen basis: hier landen of aanmeren ze bij weinig brandstof
 
 var radar_range_km := 0.0
+## Halve openingshoek van de radar, in graden. 180 = rondom (grondradar, fregat, AWACS-dome);
+## een jager kijkt alleen vooruit, dus die staat op 60 (een kegel van 120 graden).
+var radar_arc_deg := 180.0
 var antenna_m := 0.0
 var radar_quality := 0               ## 1 = contact, 2 = geidentificeerd, 3 = vuurklaar
 var emitting := false
-var passive_range_km := 0.0          ## passieve sensor: ziet zendende radars van de tegenstander (niveau 1)
+## Radarwaarschuwing (RWR): hoort rondom dat een vijandelijke radar ons beschijnt, met richting en
+## soort maar zonder positie. Reikt verder dan de radar van de zender zelf, want het is eenrichting-
+## verkeer. 0 = geen RWR aan boord.
+var rwr_range_km := 0.0
+var rwr_alerts: Array[Dictionary] = [] ## per stap gevuld door Sim: {bearing_deg, kind, strength, emitter}
+var passive_range_km := 0.0          ## oude passieve sensor (alleen nog voor niet-vliegtuigen)
 var tracks: Array[Unit] = []         ## wat deze eenheid deze stap met haar sensoren ziet (vult Sim)
 
 var weapon_name := ""
@@ -94,6 +102,7 @@ var _ring_low: MeshInstance3D
 var _ring_weapon: MeshInstance3D
 var _built := false
 var _q := 3
+var heading_deg := 0.0               ## 0 = noord (-z), met de klok mee: waar de neus heen wijst
 var _shown_jets := -1
 
 
@@ -221,6 +230,36 @@ func sim_tick(dt: float) -> void:
 		_move(dt)
 	if return_to != null and Geo.flat_distance(pos, return_to.pos) < 2.0:
 		park_at(return_to)
+	_update_heading()
+
+
+## De neus wijst waar we heen gaan; stil hangen houdt de laatste koers.
+func _update_heading() -> void:
+	var d := Vector3(pos.x - prev_pos.x, 0.0, pos.z - prev_pos.z)
+	if d.length_squared() < 1e-12:
+		return
+	heading_deg = fposmod(rad_to_deg(atan2(d.x, -d.z)), 360.0)
+
+
+## Ligt `to` binnen de radarkegel? Rondom (180) is altijd waar; een jager kijkt alleen vooruit.
+func in_radar_arc(to: Vector3) -> bool:
+	if radar_arc_deg >= 179.5:
+		return true
+	var d := Vector3(to.x - pos.x, 0.0, to.z - pos.z)
+	if d.length_squared() < 1e-12:
+		return true
+	var bearing := rad_to_deg(atan2(d.x, -d.z))
+	var off := fposmod(bearing - heading_deg + 540.0, 360.0) - 180.0
+	return absf(off) <= radar_arc_deg
+
+
+## De sterkste melding van de radarwaarschuwing, of een lege dictionary.
+func rwr_peak() -> Dictionary:
+	var best := {}
+	for a in rwr_alerts:
+		if best.is_empty() or int(a["strength"]) > int(best["strength"]):
+			best = a
+	return best
 
 
 func _move(dt: float) -> void:
@@ -643,7 +682,6 @@ func _update_rings() -> void:
 		_ring_weapon.visible = selected and weapon_range_km > 0.0
 		_ring_weapon.position.y = sea
 		_ring_weapon.scale = Vector3(weapon_range_km, 1.0, weapon_range_km)  # bewapening kan wisselen
-
 
 func alt_text() -> String:
 	if pos.y >= 1.0:
