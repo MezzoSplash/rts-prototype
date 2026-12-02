@@ -82,7 +82,8 @@ static func _spawn(b: Unit, id: String) -> Unit:
 			var dry := Land.find_spot(b.pos, true, 3.0, 20.0)   # op het land, dicht bij de basis
 			return Sim.add_unit(UnitFactory.tank(unique_name("Tank %s" % city(b)), dry))
 		"boot":
-			var wet := Land.find_spot(b.pos, false, 3.0, 30.0)  # in het water naast de haven
+			# een eind van de haven af, anders vallen de labels van de haven en de boot over elkaar
+			var wet := Land.find_spot(b.pos, false, 8.0, 30.0)
 			return Sim.add_unit(UnitFactory.boat(unique_name("MTB %s" % city(b)), wet))
 	return null
 

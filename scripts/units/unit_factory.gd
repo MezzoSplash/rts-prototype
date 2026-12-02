@@ -91,6 +91,8 @@ static func frigate(name: String, at: Vector3, home_port: Unit = null) -> Unit:
 	u.home = home_port
 	u.height_m = 25.0
 	u.model_size_km = 0.145
+	u.health = 10               # taaiheid 10/10: een fregat slikt vijf torpedo's voor het zinkt
+	u.max_health = 10
 	return u
 
 
@@ -102,10 +104,12 @@ const SPEED_STEPS := [0.7, 0.85, 1.0, 1.15]      ## factor op de eigen kruissnel
 
 
 ## Een tank: 62 ton, 120 mm kanon, weg 68 km/u (Leopard 2, openbare cijfers).
-## In het spel: 60 km/u, kanon 4 km (direct vuur), 42 granaten, zichtbaarheid 7/10, taaiheid 8/10.
+## In het spel: 40 km/u (ontwerpdocument), kanon 4 km, 42 granaten, schade 1 per treffer,
+## zichtbaarheid 7/10, taaiheid 8/10.
 static func tank(name: String, at: Vector3) -> Unit:
 	var u := _make(Unit.new(), Unit.Kind.TANK, Sim.BLUE, name, at)
 	u.ground = 1                # alleen land
+	u.direct_fire = true
 	u.weapon_name = "120 mm kanon"
 	u.weapon_range_km = 4.0     # effectief direct vuur; verderop schiet een kanon niet meer raak
 	u.ammo = 42
@@ -113,10 +117,12 @@ static func tank(name: String, at: Vector3) -> Unit:
 	u.ammo_noun = "granaten"
 	u.channels = 1
 	u.pk = 0.8
-	u.speed_kmh = 60.0
+	u.speed_kmh = 40.0          # ontwerpdocument: tank 40 km/u op de kaart
 	u.movable = true
 	u.height_m = 2.8
-	u.model_size_km = 0.01      # 10 m: ware lengte, want de kaart is in kilometers
+	u.model_size_km = 0.0077    # romp 7,7 m; met het kanon erbij 9,7 m
+	u.weapon_damage = 1         # één granaat = één punt schade
+	u.fire_interval_s = 120.0   # 6 echte seconden herladen; bij x20 is dat 2 minuten speltijd
 	u.detect_factor = 1.0       # zichtbaarheid 7/10: groot en warm, maar klein naast een schip
 	u.health = 8                # taaiheid 8/10 = acht treffers voor hij uitvalt
 	u.max_health = 8
@@ -128,11 +134,14 @@ static func tank(name: String, at: Vector3) -> Unit:
 static func boat(name: String, at: Vector3) -> Unit:
 	var u := _make(Unit.new(), Unit.Kind.BOAT, Sim.BLUE, name, at)
 	u.ground = 2                # alleen water
+	u.direct_fire = true
 	u.weapon_name = "Torpedo's"
 	u.weapon_range_km = 10.0
 	u.ammo = 4
 	u.max_ammo = 4
 	u.ammo_noun = "torpedo's"
+	u.weapon_damage = 2         # een torpedo is twee punten: een boot van 4 zinkt na twee treffers
+	u.fire_interval_s = 300.0
 	u.channels = 1
 	u.pk = 0.75
 	u.speed_kmh = 70.0
@@ -146,6 +155,22 @@ static func boat(name: String, at: Vector3) -> Unit:
 
 
 ## Een vlucht van 1 tot 4 jagers (standaard een koppel van twee).
+## Een rode tank: dezelfde cijfers als de blauwe, andere kleur en team.
+static func red_tank(name: String, at: Vector3) -> Unit:
+	var u := tank(name, at)
+	u.team = Sim.RED
+	u.name = name.validate_node_name()
+	return u
+
+
+## Een rode motortorpedoboot, net als de blauwe.
+static func red_boat(name: String, at: Vector3) -> Unit:
+	var u := boat(name, at)
+	u.team = Sim.RED
+	u.name = name.validate_node_name()
+	return u
+
+
 static func fighters(name: String, at: Vector3, home_base: Unit, jets := 2, loadout := "middel") -> Unit:
 	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.BLUE, name, Vector3(at.x, 8.0, at.z))
 	u.cruise_alt_km = 8.0
@@ -225,6 +250,17 @@ static func base(name: String, at: Vector3, hp := 3, income := 100.0) -> Unit:
 	u.max_health = hp
 	u.income_per_hour = income
 	u.height_m = 20.0
+	# Een basis verdedigt zich tegen wat over land of zee aan komt: kort bereik, één punt per schot.
+	u.direct_fire = true
+	u.health = 10               # een basis is geen tank: hij slikt tien treffers
+	u.max_health = 10
+	u.weapon_name = "Nabijheidsverdediging"
+	u.weapon_range_km = 6.0
+	u.weapon_damage = 1
+	u.pk = 0.5
+	u.fire_interval_s = 60.0
+	u.channels = 1
+	u.ammo_unlimited = true
 	u.model_size_km = 2.4
 	return u
 

@@ -316,7 +316,7 @@ func _size_text(u: Unit) -> String:
 				return "Ware grootte: %s van %s" % [u.model_note, length]
 			return "Ware grootte: start- en landingsbaan van %s" % length
 		Unit.Kind.TANK:
-			return "Ware lengte %s (romp), met het kanon erbij 9,7 m" % length
+			return "Ware lengte %s (romp); met het kanon erbij 9,7 m" % length
 		Unit.Kind.BOAT:
 			return "Ware lengte %s" % length
 	return "Ware lengte %s" % length
@@ -325,7 +325,10 @@ func _size_text(u: Unit) -> String:
 static func _length_text(km: float) -> String:
 	if km >= 1.0:
 		return ("%.1f km" % km).replace(".", ",")
-	return "%d m" % int(round(km * 1000.0))
+	var m := km * 1000.0
+	if m < 100.0 and absf(m - round(m)) > 0.05:
+		return ("%.1f m" % m).replace(".", ",")   # 7,7 m in plaats van 8 m
+	return "%d m" % int(round(m))
 
 
 # ------------------------------------------------------------------ eigen eenheid

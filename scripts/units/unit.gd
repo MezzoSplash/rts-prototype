@@ -46,6 +46,11 @@ var speed_kmh := 0.0
 var cruise_alt_km := 0.0
 var speed_idx := 2                        ## index in UnitFactory.SPEED_STEPS
 var ground := 0                           ## 1 = alleen land, 2 = alleen water, 0 = lucht, maakt niet uit
+var fire_interval_s := 0.0                ## seconden speltijd tussen twee schoten (direct vuur)
+var fire_left_s := 0.0                    ## hoeveel daarvan er nog op de teller staat
+var weapon_damage := 1                    ## punten schade per treffer (zie CLAUDE.md)
+var direct_fire := false                  ## kanon of torpedo's in plaats van raketten
+var ammo_unlimited := false               ## een basis verdedigt zich zonder munitieteller
 var ammo_noun := "raketten"               ## wat er in het wapenmagazijn ligt, voor het paneel
 var model_note := ""                      ## basis: "haven" of "vliegbasis", voor de regel onder het plaatje
 var movable := false
@@ -175,7 +180,25 @@ func is_aircraft() -> bool:
 
 ## Waar deze eenheid op kan schieten: raketten en vliegtuigen in de lucht (niet op de grond).
 func can_engage(t: Unit) -> bool:
+	if ground == 1:
+		# Een kanon is voor wat er op het land rondrijdt; een vliegbasis of haven is werk voor
+		# kruisraketten en geen doel voor een tank.
+		return t.is_ground_target() and t.kind != Kind.BASE
+	if ground == 2:
+		return t.is_sea_target()
+	if direct_fire and kind == Kind.BASE:
+		return t.is_ground_target()   # een basis verdedigt zich tegen wat over land aan komt
 	return (t.is_air_threat() or t.is_aircraft()) and t.parked_at == null
+
+
+## Doelen op het land: tanks, en de vaste opstellingen (SAM, EWR, een vliegbasis of haven).
+func is_ground_target() -> bool:
+	return alive and (kind == Kind.TANK or kind == Kind.SAM or kind == Kind.EWR or kind == Kind.BASE)
+
+
+## Doelen op het water: schepen en boten.
+func is_sea_target() -> bool:
+	return alive and (kind == Kind.SHIP or kind == Kind.BOAT)
 
 
 func is_parked() -> bool:
@@ -329,6 +352,19 @@ func _move(dt: float) -> void:
 
 ## Een tank hoort op land, een boot op water. Zou de stap het verkeerde terrein in gaan, dan blijft hij
 ## staan op de kust en vervalt de opdracht; dat is beter dan een tank die over zee rijdt.
+## Schade oplopen. Elke treffer kost punten; op nul is de eenheid weg.
+func take_damage(points: int, bron: String) -> void:
+	if not alive:
+		return
+	health -= points
+	if health > 0:
+		if team == Sim.BLUE:
+			Sim.say("%s: getroffen door %s, staat %d/%d" % [display_name, bron, health, max_health], WARN_COLOR)
+		return
+	health = 0
+	destroy("het vuur van %s" % bron)
+
+
 func _keep_on_ground(before: Vector3) -> void:
 	if ground == 0:
 		return
@@ -534,6 +570,9 @@ func _update_chase() -> void:
 
 func sim_engage(dt: float) -> void:
 	_reload(dt)
+	if direct_fire:
+		_direct_engage(dt)
+		return
 	if priority_target != null and (not is_instance_valid(priority_target) or not priority_target.alive):
 		priority_target = null
 	if weapon_range_km <= 0.0 or ammo <= 0:
@@ -603,6 +642,35 @@ func _launch_at(t: Unit) -> void:
 		Sim.stats["fired"] += 1
 	else:
 		Sim.say("%s vuurt een raket af op %s" % [display_name, t.display_name], WARN_COLOR)
+
+
+## Vechten op land en op zee: geen raketten maar een kanon of torpedo's. Elke beurt één schot,
+## met de trefkans van de schutter; de schade per wapen staat in CLAUDE.md.
+func _direct_engage(dt: float) -> void:
+	fire_left_s = maxf(0.0, fire_left_s - dt)
+	if fire_left_s > 0.0 or (ammo <= 0 and not ammo_unlimited) or weapon_range_km <= 0.0:
+		return
+	var best: Unit = null
+	var best_d := weapon_range_km
+	for t in Sim.units:
+		if not t.alive or t.team == team or not can_engage(t):
+			continue
+		var d := pos.distance_to(t.pos)
+		if d <= best_d:
+			best_d = d
+			best = t
+	if best == null:
+		return
+	if not ammo_unlimited:
+		ammo -= 1
+	fire_left_s = fire_interval_s
+	if randf() < pk * best.hit_factor:
+		best.take_damage(weapon_damage, display_name)
+		if team == Sim.BLUE:
+			Sim.say("%s raakt %s (%d schade)" % [display_name, best.seen_name(Sim.BLUE), weapon_damage], GOOD_COLOR)
+	else:
+		if team == Sim.BLUE:
+			Sim.say("%s mist %s" % [display_name, best.seen_name(Sim.BLUE)], WARN_COLOR)
 
 
 func _reload(dt: float) -> void:

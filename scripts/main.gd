@@ -71,6 +71,8 @@ func _ready() -> void:
 		add_child(load("res://tests/afterburner_test.gd").new())
 	elif "--cruisetest" in args:
 		add_child(load("res://tests/cruise_test.gd").new())
+	elif "--fighttest" in args:
+		add_child(load("res://tests/fight_test.gd").new())
 	elif "--terraintest" in args:
 		add_child(load("res://tests/terrain_test.gd").new())
 	elif "--labeltest" in args:
@@ -584,7 +586,7 @@ func _take_shot() -> void:
 	if _shot_spawn != "":
 		var base: Unit = _named("Vliegbasis Leeuwarden") if _shot_spawn == "tank" else _named("Marinehaven Den Helder")
 		if base != null:
-			var spot := Land.find_spot(base.pos, _shot_spawn == "tank", 4.0, 25.0)
+			var spot := Land.find_spot(base.pos, _shot_spawn == "tank", 4.0 if _shot_spawn == "tank" else 10.0, 30.0)
 			var made: Unit = UnitFactory.tank("Tank 1", spot) if _shot_spawn == "tank" else UnitFactory.boat("MTB 1", spot)
 			Sim.add_unit(made)
 			await get_tree().process_frame
