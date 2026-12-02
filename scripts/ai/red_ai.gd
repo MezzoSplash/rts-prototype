@@ -39,6 +39,31 @@ func _on_tick() -> void:
 		var item: Array = _queue.pop_front()
 		(item[1] as Callable).call()
 	_steer_fighters()
+	_steer_ground()
+
+
+## Rode tanks en boten rijden en varen op het dichtstbijzijnde blauwe doel van hun eigen soort,
+## tot ze binnen hun wapenbereik zijn. Klein gehouden: geen slimme aanval, alleen druk zetten.
+func _steer_ground() -> void:
+	for u in Sim.units:
+		if not u.alive or u.team != Sim.RED or u.ground == 0:
+			continue
+		if u.destination != null:
+			continue
+		var best: Unit = null
+		var best_d := 1e9
+		for t in Sim.units:
+			if not t.alive or t.team != Sim.BLUE or not u.can_engage(t):
+				continue
+			var d := u.pos.distance_to(t.pos)
+			if d < best_d:
+				best_d = d
+				best = t
+		if best == null:
+			continue
+		if best_d <= u.weapon_range_km * 0.8:
+			continue  # dichtbij genoeg: het vechten doet de eenheid zelf
+		u.order_move(best.pos)
 
 
 func _plan_wave() -> void:

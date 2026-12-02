@@ -18,7 +18,9 @@ var time_factor := 20.0          ## 1 echte seconde = 20 seconden speltijd
 var game_time := 0.0             ## seconden speltijd sinds de start
 var alpha := 0.0                 ## 0..1 tussen de laatste twee stappen
 var running := true
-var hovered_id := 0              ## instance-id van de eenheid onder de muis, 0 als er geen is
+var hovered_id := 0
+var ground_hits := {}                    ## { Unit.Kind: aantal treffers } van de grondoorlog
+var ground_losses: Array[String] = []    ## wie er door kanon- of torpedovuur verloren ging              ## instance-id van de eenheid onder de muis, 0 als er geen is
 var world: Node3D
 var units: Array[Unit] = []
 var contacts: Array[Dictionary] = [{}, {}]   ## per team: { Unit: kwaliteit 1..3 }
