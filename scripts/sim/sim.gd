@@ -122,6 +122,8 @@ func _update_sensors() -> void:
 					continue
 				if d > Geo.radar_horizon_km(antenna, maxf(t.pos.y * 1000.0, t.height_m)):
 					continue
+				if not s.in_radar_arc(t.pos):
+					continue  # buiten de kegel: een jager moet zijn neus naar het doel draaien
 				c[t] = maxi(c.get(t, 0), s.radar_quality)
 				s.tracks.append(t)
 		# passieve sensor: ziet alleen radars die zenden, en alleen dat er iets is (niveau 1)
@@ -139,7 +141,53 @@ func _update_sensors() -> void:
 				if not t in s.tracks:
 					s.tracks.append(t)
 	contacts = seen
+	_update_rwr()
 	_announce_new_threats()
+
+
+## Radarwaarschuwing (RWR): rondom horen dat een vijandelijke radar zendt, met een richting en een
+## soort, maar zonder positie. Sterker zodra die radar ons vuurklaar heeft, en het sterkst als er een
+## raket onderweg is. Reikt verder dan de radar van de zender, want het is eenrichtingverkeer.
+func _update_rwr() -> void:
+	var launched_at := {}
+	for u in units:
+		if not u.alive or u.kind != Unit.Kind.INTERCEPTOR:
+			continue
+		var m := u as Missile
+		if is_instance_valid(m.target):
+			launched_at[m.target] = true
+	for s in units:
+		if not s.alive:
+			continue
+		s.rwr_alerts.clear()
+		if s.rwr_range_km <= 0.0:
+			continue
+		var own_antenna := s.antenna_m + s.pos.y * 1000.0
+		for t in units:
+			if t.team == s.team or not t.alive or not t.emitting or t.radar_range_km <= 0.0:
+				continue
+			if t.kind == Unit.Kind.INTERCEPTOR:
+				continue
+			var d := Geo.flat_distance(s.pos, t.pos)
+			# een grote, krachtige radar hoor je verder; nooit verder dan de eigen RWR reikt
+			if d > minf(s.rwr_range_km, t.radar_range_km * 1.6 * t.detect_factor):
+				continue
+			var emitter_m := maxf(t.pos.y * 1000.0 + t.antenna_m, t.height_m)
+			if d > Geo.radar_horizon_km(own_antenna, emitter_m):
+				continue
+			var bearing := fposmod(rad_to_deg(atan2(t.pos.x - s.pos.x, -(t.pos.z - s.pos.z))), 360.0)
+			var strength := 1  # zoekradar: iemand zendt in onze richting
+			if quality(t.team, s) >= 3:
+				strength = 3   # vuurleiding: we zijn gelockt
+			if launched_at.has(s):
+				strength = 4   # er is een raket onderweg
+			s.rwr_alerts.append({
+				"bearing_deg": bearing,
+				"kind": t.kind,
+				"kind_name": t.short_name(),
+				"strength": strength,
+				"emitter": t,
+			})
 
 
 func _announce_new_threats() -> void:

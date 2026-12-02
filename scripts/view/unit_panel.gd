@@ -208,8 +208,35 @@ func _own_text(u: Unit) -> String:
 			lines.append(reload)
 		_section(out, "Bewapening", "\n".join(lines))
 
+	if u.rwr_range_km > 0.0:
+		_section(out, "Radarwaarschuwing", _rwr_text(u))
+
 	_section(out, "Huidig doel", _task_text(u))
 	return "\n".join(out)
+
+
+## Wat de radarwaarschuwing van dit toestel hoort: richting en soort, geen positie.
+func _rwr_text(u: Unit) -> String:
+	if u.rwr_alerts.is_empty():
+		return "Stil: geen vijandelijke radar binnen %d km" % int(u.rwr_range_km)
+	var lines := PackedStringArray()
+	lines.append("%s binnen %d km, rondom" % [_count_text(u.rwr_alerts.size(), "melding", "meldingen"), int(u.rwr_range_km)])
+	var shown := 0
+	for a in u.rwr_alerts:
+		if shown >= 4:
+			break
+		shown += 1
+		var strength := int(a["strength"])
+		var verb := "zoekt"
+		var color := "#e8eef5"
+		if strength >= 4:
+			verb = "raket onderweg"
+			color = "#ff5a4a"
+		elif strength == 3:
+			verb = "LOCK"
+			color = "#ff9a6a"
+		lines.append("[color=%s]%03d° · %s · %s[/color]" % [color, int(a["bearing_deg"]), String(a["kind_name"]), verb])
+	return "\n".join(lines)
 
 
 func _reload_text(u: Unit) -> String:

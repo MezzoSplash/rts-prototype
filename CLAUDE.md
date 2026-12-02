@@ -34,7 +34,8 @@ Economie en logistiek: budget met inkomen per basis (`Sim.budget`), bouwen op ba
 - Simulatie los van beeld: `Sim` (autoload) rekent 10 stappen per echte seconde; het beeld interpoleert tussen `prev_pos` en `pos`. Simulatiecode raakt geen beeld aan, zodat hij later op een server kan draaien (gekozen netcode: server simuleert, geen lockstep, vanwege eerlijke fog of war).
 - Radarhorizon met het 4/3-aardemodel: `d = 4,12 x (sqrt(h1) + sqrt(h2))`, hoogtes in meters.
 - Drie niveaus van zicht: 1 = contact (EWR), 2 = geïdentificeerd (AWACS), 3 = vuurklaar (SAM, fregat, jagers). Alleen op niveau 3 schieten; sporen worden gedeeld (datalink).
-- Passieve sensor (`passive_range_km`, nu alleen rode jagers): ziet zendende radars van de tegenstander op niveau 1. Daarmee vinden rode jagers een AWACS die zendt. Elke sensor houdt in `tracks` bij wat hij deze stap ziet; het infopaneel leest dat uit.
+- **Radarkegel:** eenheden met `radar_arc_deg` onder 180 zien alleen binnen die halve hoek rond hun neus (`heading_deg`). Grondradars, het fregat en de AWACS-dome kijken rondom; jagers hebben 60 graden, dus die moeten hun neus naar een doel draaien om het vuurklaar te krijgen. De kegel van een geselecteerde jager staat als lichte waaier over de kaart (`scripts/view/radar_cone_overlay.gd`).
+- **Radarwaarschuwing (RWR, `rwr_range_km`):** een vliegtuig hoort rondom dat een vijandelijke radar zendt: peiling en soort, geen positie, en op groter bereik dan de radar van de zender (eenrichtingverkeer). Sterkte 1 = zoekradar, 3 = lock, 4 = raket onderweg. `EwReaction` laat rode jagers wegduiken en de radar uitzetten; blauwe jagers zetten bij een lock hun radar uit. Elke sensor houdt in `tracks` bij wat hij deze stap ziet; het infopaneel leest dat uit.
 - Een koppel jagers heeft `health` 2: elke treffer kost één toestel. Onderscheppers van rood zijn altijd zichtbaar voor blauw (raketwaarschuwing).
 - Bases zijn eenheden (`Kind.BASE`) met `can_land`, `can_dock`, `income_per_hour`, `build_options` en `build_queue`. Wat op een basis staat, heeft `parked_at`; onderweg erheen `return_to`. Orders gaan via `order_move`, `order_return`, `order_attack` en `clear_target` op de eenheid.
 - Verwijzingen naar bases en doelen kunnen naar opgeruimde objecten wijzen: controleer met `is_instance_valid` voordat je ze aan een getypeerde variabele of parameter geeft.
@@ -53,6 +54,7 @@ Economie en logistiek: budget met inkomen per basis (`Sim.budget`), bouwen op ba
 ./start.sh                                          # ophalen, importeren en spelen (wat de maker gebruikt)
 godot --headless --path . -- --autotest            # zonder speler
 godot --headless --path . -- --autotest --slim     # AWACS-radar uit bij vijandelijke jagers in de buurt
+godot --headless --path . -- --sensortest          # radarkegel en radarwaarschuwing, zonder beeld
 godot --headless --path . -- --featuretest         # bouwen, landen, aanmeren, brandstof, bewapening, koppels, doelen
 godot --path . -- --inputtest                      # klikken, slepen, Shift, rechterklik, R, paneelknop (venster nodig; in een container: xvfb-run)
 godot --path . -- --shot=shot.png --warmup=3030 --cam=54.1,4.4,180 --select="Fregat Noord"
