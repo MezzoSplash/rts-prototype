@@ -738,11 +738,6 @@ func _update_label(zoomed_out: bool) -> void:
 	if not shown:
 		return
 	var t := display_name
-	# Hoogte en snelheid bij het toestel zelf, maar alleen als je er iets mee doet: geselecteerd,
-	# onder de muis of ver uitgezoomd. Anders wordt elk label een zin.
-	var detail := selected or Sim.hovered_id == get_instance_id() or zoomed_out
-	if is_aircraft() and detail and parked_at == null:
-		t += " · %s · %d km/u" % [alt_text(), int(move_speed_kmh())]
 	if kind == Kind.BASE:
 		t = "%s %d/%d" % [display_name, health, max_health]
 	elif max_ammo > 0 and team == Sim.BLUE:
@@ -753,6 +748,10 @@ func _update_label(zoomed_out: bool) -> void:
 		t += "  (geland)" if is_aircraft() else "  (in de haven)"
 	elif radar_range_km > 0.0 and not emitting and team == Sim.BLUE:
 		t += "  (radar uit)"
+	# Hoogte en snelheid pas hier: de regels hierboven zetten t opnieuw (naam + munitie), dus alles wat
+	# eerder werd toegevoegd raakte kwijt. Alleen bij selectie, onder de muis of ver uitgezoomd.
+	if is_aircraft() and parked_at == null and (selected or Sim.hovered_id == get_instance_id() or zoomed_out):
+		t += " · %s · %d km/u" % [alt_text(), int(move_speed_kmh())]
 	label.text = t
 	label.modulate = SELECT_COLOR if selected else Color(0.92, 0.95, 1.0)
 	label.offset = Vector2(0, 40) if parked_at != null else Vector2(0, -44)  # op de basis onder het symbool

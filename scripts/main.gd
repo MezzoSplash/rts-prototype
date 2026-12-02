@@ -71,6 +71,8 @@ func _ready() -> void:
 		add_child(load("res://tests/afterburner_test.gd").new())
 	elif "--cruisetest" in args:
 		add_child(load("res://tests/cruise_test.gd").new())
+	elif "--labeltest" in args:
+		add_child(load("res://tests/label_test.gd").new())
 	elif "--sensortest" in args:
 		add_child(load("res://tests/sensor_test.gd").new())
 	elif "--autotest" in args:
