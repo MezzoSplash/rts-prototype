@@ -87,6 +87,7 @@ var build_queue: Array = []          ## basis: [{ "id": String, "left_s": float 
 var parked_at: Unit = null           ## op de grond (vliegtuig) of in de haven (schip)
 var return_to: Unit = null           ## onderweg om hier te landen of aan te meren
 var fuel_s := 0.0                    ## brandstof in seconden speltijd
+var afterburner := false             ## naverbrander aan: sneller, meer verbruik, beter zichtbaar
 var max_fuel_s := 0.0                ## 0 = heeft geen brandstof nodig
 var _resume_point = null             ## na automatisch tanken weer hierheen (Vector3 of null)
 var _was_emitting := true
@@ -263,7 +264,7 @@ func rwr_peak() -> Dictionary:
 
 
 func _move(dt: float) -> void:
-	var step := speed_kmh * dt / 3600.0
+	var step := move_speed_kmh() * dt / 3600.0
 	var dest: Vector3 = destination
 	var flat := Vector2(dest.x - pos.x, dest.z - pos.z)
 	var dist := flat.length()
@@ -372,8 +373,45 @@ func _tick_parked(dt: float) -> void:
 		Sim.say("%s is bijgetankt en geladen, en gaat terug naar zijn patrouille" % display_name)
 
 
+## De snelheid waarmee hij nu vliegt: met de naverbrander erbij.
+func move_speed_kmh() -> float:
+	if afterburner and kind == Kind.FIGHTER:
+		return speed_kmh * UnitFactory.AFTERBURNER_SPEED
+	return speed_kmh
+
+
+## Hoeveel anderen hem zien: een brandende naverbrander is een fakkel.
+func detect_now() -> float:
+	if afterburner and kind == Kind.FIGHTER:
+		return detect_factor * UnitFactory.AFTERBURNER_DETECT
+	return detect_factor
+
+
+## Hoeveel seconden speltijd de naverbrander nog kan branden met de brandstof die er is.
+func afterburner_seconds_left() -> float:
+	if max_fuel_s <= 0.0:
+		return 0.0
+	return fuel_s / UnitFactory.AFTERBURNER_BURN
+
+
+## Aanzetten mag alleen met een jager, en met genoeg brandstof om terug te komen. Een toestel zonder
+## brandstofmodel (de rode jagers vliegen op hun eigen endurance) mag hem altijd gebruiken.
+func can_afterburner() -> bool:
+	if kind != Kind.FIGHTER:
+		return false
+	if max_fuel_s <= 0.0:
+		return true
+	return fuel_s > UnitFactory.AFTERBURNER_MIN_FUEL_S
+
+
 func _burn_fuel(dt: float) -> void:
-	fuel_s -= dt
+	var burn := dt * (UnitFactory.AFTERBURNER_BURN if afterburner else 1.0)
+	fuel_s -= burn
+	if afterburner and fuel_s <= UnitFactory.AFTERBURNER_MIN_FUEL_S:
+		# Te krap om thuis te komen: zelf uitzetten en één keer waarschuwen.
+		afterburner = false
+		if team == Sim.BLUE:
+			Sim.say("%s: brandstof krap, naverbrander uit" % display_name, WARN_COLOR)
 	if fuel_s <= 0.0:
 		fuel_s = 0.0
 		destroy("", "%s: brandstof op, neergestort" % display_name)

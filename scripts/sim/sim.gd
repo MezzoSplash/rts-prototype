@@ -118,7 +118,7 @@ func _update_sensors() -> void:
 				if not t.alive or t.team == s.team or t.kind == Unit.Kind.INTERCEPTOR:
 					continue
 				var d := Geo.flat_distance(s.pos, t.pos)
-				if d > s.radar_range_km * t.detect_factor:
+				if d > s.radar_range_km * t.detect_now():
 					continue
 				if d > Geo.radar_horizon_km(antenna, maxf(t.pos.y * 1000.0, t.height_m)):
 					continue
@@ -170,7 +170,7 @@ func _update_rwr() -> void:
 				continue
 			var d := Geo.flat_distance(s.pos, t.pos)
 			# een grote, krachtige radar hoor je verder; nooit verder dan de eigen RWR reikt
-			if d > minf(s.rwr_range_km, t.radar_range_km * 1.6 * t.detect_factor):
+			if d > minf(s.rwr_range_km, t.radar_range_km * 1.6 * t.detect_now()):
 				continue
 			var emitter_m := maxf(t.pos.y * 1000.0 + t.antenna_m, t.height_m)
 			if d > Geo.radar_horizon_km(own_antenna, emitter_m):

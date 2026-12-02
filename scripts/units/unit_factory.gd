@@ -4,6 +4,14 @@ extends RefCounted
 ## Waarden zijn afgerond en geloofwaardig, geen exacte gegevens van echte systemen.
 
 
+## Naverbrander: sneller, maar hij zuigt brandstof en verraadt zich. De getallen staan hier zodat ze
+## bij de rest van de eenheidswaarden blijven.
+const AFTERBURNER_SPEED := 1.4    ## snelheid maal dit
+const AFTERBURNER_BURN := 4.0     ## brandstofverbruik maal dit
+const AFTERBURNER_DETECT := 1.6   ## zichtbaarheid: vijandelijke radars zien hem dit keer verder
+const AFTERBURNER_MIN_FUEL_S := 300.0 ## onder deze brandstof (speltijd) gaat hij niet meer aan
+
+
 static func _make(u: Unit, kind: Unit.Kind, team: int, name: String, at: Vector3) -> Unit:
 	u.kind = kind
 	u.team = team
