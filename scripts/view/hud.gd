@@ -11,6 +11,7 @@ var panel: UnitPanel
 var _top: Label
 var _info: Label
 var _help: Label
+var _help_static := ""  ## de vaste uitleg; de hint van de selectie komt er als eerste regel boven
 var _scale: ScaleBar
 var _log_box: VBoxContainer
 
@@ -25,7 +26,7 @@ func _ready() -> void:
 	_help = _label(14)
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_help.modulate = Color(1, 1, 1, 0.75)
-	_help.text = "\n".join([
+	_help_static = "\n".join([
 		"Linkerklik: selecteren (ook een basis: bouwen)   Slepen: box   Shift: erbij",
 		"Rechterklik: erheen   op een vijand: doel   op een basis: landen of aanmeren",
 		"R: radar aan/uit   F: camera volgt   Tab: volgende   Esc: niets geselecteerd",
@@ -33,6 +34,7 @@ func _ready() -> void:
 		"1/2/3: tijd x10/x20/x40 (alleen om te testen)",
 		"Lichte ring: radar ziet vliegtuigen   Cyaan ring: radar ziet laagvliegers   Oranje: wapenbereik",
 	])
+	_help.text = _help_static
 	# een donkere plaat achter de uitleg, anders ligt de tekst over de namen op de kaart heen
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.02, 0.05, 0.09, 0.62)
@@ -178,3 +180,10 @@ static func _clock(game_s: float) -> String:
 static func _real_seconds(game_s: float) -> String:
 	var real := maxf(game_s / Sim.time_factor, 0.0)
 	return "%d s" % int(ceil(real))
+
+
+## De hint bij de geselecteerde eenheid (rechterklik, R, F). Leeg betekent: geen selectie.
+func set_context_help(text: String) -> void:
+	if _help == null:
+		return
+	_help.text = text if text == "" else text + "\n" + _help_static

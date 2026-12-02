@@ -7,11 +7,12 @@ extends RefCounted
 const MAX_QUEUE := 5
 
 ## kosten in mln; tijd in seconden speltijd (bij x20 is 1200 s speltijd één echte minuut)
+## "cat" bepaalt in welke rij van de tab Bouwen het staat: lucht, zee of land.
 const CATALOG := {
-	"koppel": {"naam": "Koppel jagers", "kosten": 160.0, "tijd_s": 1200.0},
-	"awacs": {"naam": "AWACS", "kosten": 400.0, "tijd_s": 2400.0},
-	"fregat": {"naam": "Luchtverdedigingsfregat", "kosten": 600.0, "tijd_s": 3600.0},
-	"sam": {"naam": "SAM-batterij", "kosten": 250.0, "tijd_s": 1800.0},
+	"koppel": {"naam": "Koppel jagers", "kosten": 160.0, "tijd_s": 1200.0, "cat": "lucht"},
+	"awacs": {"naam": "AWACS", "kosten": 400.0, "tijd_s": 2400.0, "cat": "lucht"},
+	"fregat": {"naam": "Luchtverdedigingsfregat", "kosten": 600.0, "tijd_s": 3600.0, "cat": "zee"},
+	"sam": {"naam": "SAM-batterij", "kosten": 250.0, "tijd_s": 1800.0, "cat": "land"},
 }
 
 
