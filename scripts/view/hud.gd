@@ -186,7 +186,7 @@ static func _real_seconds(game_s: float) -> String:
 func set_context_help(text: String) -> void:
 	if _help == null:
 		return
-	_help.text = text if text == "" else text + "\n" + _help_static
+	_help.text = _help_static if text == "" else text + "\n" + _help_static
 
 
 ## Ligt de muis boven het infopaneel? Dan is er geen eenheid "onder de muis".
