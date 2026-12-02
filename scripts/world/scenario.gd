@@ -14,11 +14,11 @@ static func spawn_blue() -> void:
 
 	var leeuwarden := Sim.add_unit(UnitFactory.base("Vliegbasis Leeuwarden", Geo.to_map(53.228, 5.760), 3, 100.0))
 	leeuwarden.can_land = true
-	leeuwarden.build_options.assign(["koppel", "awacs", "sam"])
+	leeuwarden.build_options.assign(["koppel", "awacs", "sam", "tank"])
 
 	var den_helder := Sim.add_unit(UnitFactory.base("Marinehaven Den Helder", Geo.to_map(52.960, 4.780), 3, 100.0))
 	den_helder.can_dock = true
-	den_helder.build_options.assign(["fregat", "sam"])
+	den_helder.build_options.assign(["fregat", "sam", "boot"])
 
 	var rotterdam := Sim.add_unit(UnitFactory.base("Haven Rotterdam", Geo.to_map(51.955, 4.050), 3, 150.0))
 	rotterdam.can_dock = true    # schepen kunnen hier aanmeren en herladen, maar niet gebouwd worden

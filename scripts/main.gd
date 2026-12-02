@@ -71,6 +71,8 @@ func _ready() -> void:
 		add_child(load("res://tests/afterburner_test.gd").new())
 	elif "--cruisetest" in args:
 		add_child(load("res://tests/cruise_test.gd").new())
+	elif "--terraintest" in args:
+		add_child(load("res://tests/terrain_test.gd").new())
 	elif "--labeltest" in args:
 		add_child(load("res://tests/label_test.gd").new())
 	elif "--sensortest" in args:
@@ -515,6 +517,7 @@ var _shot_queue := ""
 var _shot_attack := ""
 var _shot_tab := -1
 var _shot_alt := -1.0
+var _shot_spawn := ""
 
 func _parse_shot_args(args: PackedStringArray) -> bool:
 	for a in args:
@@ -541,6 +544,8 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 			_shot_tab = a.substr(6).to_int()
 		elif a.begins_with("--alt="):
 			_shot_alt = a.substr(6).replace(",", ".").to_float()
+		elif a.begins_with("--spawn="):
+			_shot_spawn = a.substr(8)
 		elif a.begins_with("--box="):
 			var b := a.substr(6).split(",")
 			_shot_box = Rect2(b[0].to_float(), b[1].to_float(), 0, 0).expand(Vector2(b[2].to_float(), b[3].to_float()))
@@ -575,6 +580,14 @@ func _take_shot() -> void:
 		Sim.tick(2.0)
 	Sim.alpha = 1.0
 	await get_tree().process_frame
+	# Een nieuwe eenheid voor de foto moet er staan vóór de selectie, anders valt er niets te kiezen.
+	if _shot_spawn != "":
+		var base: Unit = _named("Vliegbasis Leeuwarden") if _shot_spawn == "tank" else _named("Marinehaven Den Helder")
+		if base != null:
+			var spot := Land.find_spot(base.pos, _shot_spawn == "tank", 4.0, 25.0)
+			var made: Unit = UnitFactory.tank("Tank 1", spot) if _shot_spawn == "tank" else UnitFactory.boat("MTB 1", spot)
+			Sim.add_unit(made)
+			await get_tree().process_frame
 	if _shot_select != "":
 		var names := _shot_select.split(",")
 		var picked: Array[Unit] = []

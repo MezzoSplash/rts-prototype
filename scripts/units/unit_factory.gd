@@ -101,6 +101,50 @@ const ALT_STEPS := [0.1, 1.0, 5.0, 8.0, 12.0]   ## km
 const SPEED_STEPS := [0.7, 0.85, 1.0, 1.15]      ## factor op de eigen kruissnelheid
 
 
+## Een tank: 62 ton, 120 mm kanon, weg 68 km/u (Leopard 2, openbare cijfers).
+## In het spel: 60 km/u, kanon 4 km (direct vuur), 42 granaten, zichtbaarheid 7/10, taaiheid 8/10.
+static func tank(name: String, at: Vector3) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.TANK, Sim.BLUE, name, at)
+	u.ground = 1                # alleen land
+	u.weapon_name = "120 mm kanon"
+	u.weapon_range_km = 4.0     # effectief direct vuur; verderop schiet een kanon niet meer raak
+	u.ammo = 42
+	u.max_ammo = 42
+	u.ammo_noun = "granaten"
+	u.channels = 1
+	u.pk = 0.8
+	u.speed_kmh = 60.0
+	u.movable = true
+	u.height_m = 2.8
+	u.model_size_km = 0.01      # 10 m: ware lengte, want de kaart is in kilometers
+	u.detect_factor = 1.0       # zichtbaarheid 7/10: groot en warm, maar klein naast een schip
+	u.health = 8                # taaiheid 8/10: één treffer zet hem niet stil
+	u.max_health = 8
+	return u
+
+
+## Een motortorpedoboot: 45 m, 40 knopen (74 km/u), torpedo's op ~10 km (MTP-klasse, openbare cijfers).
+## In het spel: 70 km/u, torpedo's 10 km, 4 stuks, zichtbaarheid 5/10, taaiheid 4/10.
+static func boat(name: String, at: Vector3) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.BOAT, Sim.BLUE, name, at)
+	u.ground = 2                # alleen water
+	u.weapon_name = "Torpedo's"
+	u.weapon_range_km = 10.0
+	u.ammo = 4
+	u.max_ammo = 4
+	u.ammo_noun = "torpedo's"
+	u.channels = 1
+	u.pk = 0.75
+	u.speed_kmh = 70.0
+	u.movable = true
+	u.height_m = 6.0
+	u.model_size_km = 0.045     # 45 m
+	u.detect_factor = 0.7       # zichtbaarheid 5/10: laag op het water, kleine radarromp
+	u.health = 4                # taaiheid 4/10: één torpedo is genoeg
+	u.max_health = 4
+	return u
+
+
 ## Een vlucht van 1 tot 4 jagers (standaard een koppel van twee).
 static func fighters(name: String, at: Vector3, home_base: Unit, jets := 2, loadout := "middel") -> Unit:
 	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.BLUE, name, Vector3(at.x, 8.0, at.z))

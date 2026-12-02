@@ -13,6 +13,8 @@ const CATALOG := {
 	"awacs": {"naam": "AWACS", "kosten": 400.0, "tijd_s": 2400.0, "cat": "lucht"},
 	"fregat": {"naam": "Luchtverdedigingsfregat", "kosten": 600.0, "tijd_s": 3600.0, "cat": "zee"},
 	"sam": {"naam": "SAM-batterij", "kosten": 250.0, "tijd_s": 1800.0, "cat": "land"},
+	"tank": {"naam": "Tank", "kosten": 120.0, "tijd_s": 900.0, "cat": "land"},
+	"boot": {"naam": "Motortorpedoboot", "kosten": 140.0, "tijd_s": 900.0, "cat": "zee"},
 }
 
 
@@ -76,6 +78,12 @@ static func _spawn(b: Unit, id: String) -> Unit:
 		"sam":
 			var spot := Land.find_spot(b.pos, true, 5.0, 25.0)  # op land, een stukje van de basis af
 			return Sim.add_unit(UnitFactory.sam(unique_name("SAM %s" % city(b)), spot))
+		"tank":
+			var dry := Land.find_spot(b.pos, true, 3.0, 20.0)   # op het land, dicht bij de basis
+			return Sim.add_unit(UnitFactory.tank(unique_name("Tank %s" % city(b)), dry))
+		"boot":
+			var wet := Land.find_spot(b.pos, false, 3.0, 30.0)  # in het water naast de haven
+			return Sim.add_unit(UnitFactory.boat(unique_name("MTB %s" % city(b)), wet))
 	return null
 
 

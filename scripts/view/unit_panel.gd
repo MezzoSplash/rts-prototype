@@ -201,7 +201,7 @@ func _core_line(u: Unit) -> String:
 	if u.below_own_horizon():
 		parts.append("onder de horizon")  # staat ook in de tab Vlucht, maar dit wil je meteen zien
 	elif u.max_ammo > 0 and u.kind != Unit.Kind.BASE:
-		parts.append("%d/%d raketten" % [u.ammo, u.max_ammo])
+		parts.append("%d/%d %s" % [u.ammo, u.max_ammo, u.ammo_noun])
 	return " · ".join(parts)
 
 
@@ -237,6 +237,8 @@ func _refresh(u: Unit) -> void:
 	_tab_bar.visible = true
 	var names := ["Sensoren", "Bewapening", "Vlucht", "Bouwen"]
 	var shown := [true, true, true, false]
+	if u.kind == Unit.Kind.TANK or u.kind == Unit.Kind.BOAT:
+		names = ["Status", "Bewapening", "Beweging", ""]
 	if not own:
 		names = ["Contact", "Wapens", "Beweging", ""]
 		shown = [true, false, false, false]
@@ -340,6 +342,9 @@ func _own_text(u: Unit) -> String:
 	# Brandstof staat in de kernregel bovenaan; hier alleen nog of het krap wordt.
 	if u.max_fuel_s > 0.0 and u.return_to != null and u._resume_point != null:
 		status.append("[color=%s]brandstof krap: terug naar de basis[/color]" % WARN_HTML)
+	if u.ground != 0:
+		# Land- en zee-eenheden: waar hij mag komen, en waarom dat zo is.
+		status.append("blijft op %s" % ("land" if u.ground == 1 else "water"))
 	if not status.is_empty():
 		_section(out, "Status", " · ".join(status))
 
@@ -375,8 +380,8 @@ func _own_text(u: Unit) -> String:
 		else:
 			lines.append(u.weapon_name)
 		var ammo_color := "#ff8a6a" if u.ammo <= u.max_ammo / 4 else "#e8eef5"
-		lines.append("[color=%s]%d/%d raketten[/color] · bereik %d km · trefkans %d%% · %s tegelijk" % [
-			ammo_color, u.ammo, u.max_ammo, int(u.weapon_range_km), int(round(u.pk * 100.0)),
+		lines.append("[color=%s]%d/%d %s[/color] · bereik %d km · trefkans %d%% · %s tegelijk" % [
+			ammo_color, u.ammo, u.max_ammo, u.ammo_noun, int(u.weapon_range_km), int(round(u.pk * 100.0)),
 			_count_text(u.channels, "doel", "doelen")])
 		var reload := _reload_text(u)
 		if reload != "":
@@ -434,6 +439,9 @@ func _sensors_text(u: Unit) -> String:
 	# Brandstof staat in de kernregel bovenaan; hier alleen nog of het krap wordt.
 	if u.max_fuel_s > 0.0 and u.return_to != null and u._resume_point != null:
 		status.append("[color=%s]brandstof krap: terug naar de basis[/color]" % WARN_HTML)
+	if u.ground != 0:
+		# Land- en zee-eenheden: waar hij mag komen, en waarom dat zo is.
+		status.append("blijft op %s" % ("land" if u.ground == 1 else "water"))
 	if not status.is_empty():
 		_section(out, "Status", " · ".join(status))
 	if u.radar_range_km > 0.0:
@@ -467,8 +475,8 @@ func _weapons_text(u: Unit) -> String:
 		else:
 			lines.append(u.weapon_name)
 		var ammo_color := "#ff8a6a" if u.ammo <= u.max_ammo / 4 else "#e8eef5"
-		lines.append("[color=%s]%d/%d raketten[/color] · bereik %d km · trefkans %d%% · %s tegelijk" % [
-			ammo_color, u.ammo, u.max_ammo, int(u.weapon_range_km), int(round(u.pk * 100.0)),
+		lines.append("[color=%s]%d/%d %s[/color] · bereik %d km · trefkans %d%% · %s tegelijk" % [
+			ammo_color, u.ammo, u.max_ammo, u.ammo_noun, int(u.weapon_range_km), int(round(u.pk * 100.0)),
 			_count_text(u.channels, "doel", "doelen")])
 		var reload := _reload_text(u)
 		if reload != "":
