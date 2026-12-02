@@ -15,12 +15,48 @@ func _ok(cond: bool, what: String) -> void:
 		print("  FAIL ", what)
 
 
+## Kan je over land van a naar b? Zoeken op een raster van 1 km rond de rechte lijn.
+func _land_path(a: Vector3, b: Vector3) -> bool:
+	var step := 1.0
+	var reach := int(a.distance_to(b) * 1.6) + 2
+	var seen := {}
+	var queue: Array[Vector3] = [a]
+	seen[Vector2i(roundi(a.x / step), roundi(a.z / step))] = true
+	var goal := Vector2i(roundi(b.x / step), roundi(b.z / step))
+	var tries := 0
+	while not queue.is_empty() and tries < reach * reach:
+		tries += 1
+		var p: Vector3 = queue.pop_front()
+		var cell := Vector2i(roundi(p.x / step), roundi(p.z / step))
+		if cell == goal or p.distance_to(b) <= 2.0:
+			return true
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				if dx == 0 and dz == 0:
+					continue
+				var n := Vector2i(cell.x + dx, cell.y + dz)
+				if seen.has(n):
+					continue
+				var q := Vector3(float(n.x) * step, 0.0, float(n.y) * step)
+				if q.distance_to(b) > float(reach) * step:
+					continue
+				if not Land.is_land(q):
+					continue
+				seen[n] = true
+				queue.append(q)
+	return false
+
+
 func _ready() -> void:
 	Sim.running = false
 	for u in Sim.units.duplicate():
 		u.alive = false
 	Sim._cleanup()
 	Sim.contacts = [{}, {}]
+
+	# Zonder deze stap weet de test niets van land en water (de kaart zet het normaal zelf op).
+	var f := FileAccess.open("res://data/noordzee.json", FileAccess.READ)
+	Land.setup(JSON.parse_string(f.get_as_text())["land"])
 
 	var leeuwarden := Geo.to_map(53.228, 5.76)
 	var land := Land.find_spot(leeuwarden, true, 3.0, 10.0)
@@ -80,6 +116,14 @@ func _ready() -> void:
 			rood_boten += 1
 	_ok(rood_tanks >= 1, "het scenario heeft rode tanks (%d)" % rood_tanks)
 	_ok(rood_boten >= 1, "en een rode boot (%d)" % rood_boten)
+
+	# Elke rode grondeenheid moet over land bij een blauw gronddoel kunnen komen. Een rechte lijn is
+	# te streng (een sloot of een riviermond ligt zo in de weg), dus zoeken we op een raster van 1 km.
+	var leeuwarden_pos := Geo.to_map(53.228, 5.76)
+	for u in Sim.units:
+		if u.team != Sim.RED or u.ground == 0 or u.kind == Unit.Kind.BOAT:
+			continue
+		_ok(_land_path(u.pos, leeuwarden_pos), "%s kan over land bij Leeuwarden komen" % u.display_name)
 
 	print("--- fighttest: %d checks, %d failures ---" % [checks, fails])
 	print("FIGHTTEST: %s" % ("OK" if fails == 0 else "FAILED"))

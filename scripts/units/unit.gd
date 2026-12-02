@@ -362,6 +362,7 @@ func take_damage(points: int, bron: String) -> void:
 			Sim.say("%s: getroffen door %s, staat %d/%d" % [display_name, bron, health, max_health], WARN_COLOR)
 		return
 	health = 0
+	Sim.ground_losses.append("%s door %s" % [display_name, bron])
 	destroy("het vuur van %s" % bron)
 
 
@@ -666,6 +667,7 @@ func _direct_engage(dt: float) -> void:
 	fire_left_s = fire_interval_s
 	if randf() < pk * best.hit_factor:
 		best.take_damage(weapon_damage, display_name)
+		Sim.ground_hits[kind] = Sim.ground_hits.get(kind, 0) + 1
 		if team == Sim.BLUE:
 			Sim.say("%s raakt %s (%d schade)" % [display_name, best.seen_name(Sim.BLUE), weapon_damage], GOOD_COLOR)
 	else:

@@ -472,6 +472,14 @@ func _run_autotest() -> void:
 		if u.team == Sim.BLUE and u.kind != Unit.Kind.INTERCEPTOR:
 			alive_blue.append(u.display_name)
 	print("nog over: ", ", ".join(alive_blue))
+	# De grondoorlog in één regel per wapensoort, zodat we de balans kunnen meten in plaats van gokken.
+	var tank_hits: int = Sim.ground_hits.get(Unit.Kind.TANK, 0)
+	var boat_hits: int = Sim.ground_hits.get(Unit.Kind.BOAT, 0)
+	var base_hits: int = Sim.ground_hits.get(Unit.Kind.BASE, 0)
+	print("grondoorlog: tanks %d treffers, boten %d, bases %d, %d verloren" % [
+		tank_hits, boat_hits, base_hits, Sim.ground_losses.size()])
+	if not Sim.ground_losses.is_empty():
+		print("verloren door kanon of torpedo: ", ", ".join(Sim.ground_losses))
 	print("AWACS: ", "verloren om %s" % Hud._clock(awacs_lost_at) if awacs_lost_at >= 0.0 else "overleefd")
 	get_tree().quit()
 

@@ -41,7 +41,12 @@ static func spawn_blue() -> void:
 
 	# Rood komt ook over land en over zee: een landingsgroep op de waddenkust en een boot in de
 	# Noordzee. Past bij de amfibische landingen uit het ontwerpdocument.
-	var landing := Land.find_spot(Geo.to_map(53.62, 5.60), true, 2.0, 25.0)   # op de kust, 45 km noordelijk
+	# Op het vasteland (26 km oost van Leeuwarden, met een vrije landroute erheen): een eiland
+	# leek leuk voor een landing, maar dan komt rood nooit bij een doel.
+	var landing := Land.find_spot(Geo.to_map(53.33, 6.11), true, 2.0, 12.0)
 	Sim.add_unit(UnitFactory.red_tank("Rode tank 1", landing))
 	Sim.add_unit(UnitFactory.red_tank("Rode tank 2", landing + Vector3(3.0, 0.0, 2.0)))
 	Sim.add_unit(UnitFactory.red_boat("Rode MTB 1", Land.find_spot(Geo.to_map(53.55, 4.10), false, 4.0, 25.0)))
+
+	# Blauw heeft ook een boot, anders kan alleen rood het fregat beschieten.
+	Sim.add_unit(UnitFactory.boat("MTB Den Helder", Land.find_spot(den_helder.pos, false, 8.0, 30.0)))
