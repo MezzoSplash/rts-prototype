@@ -103,6 +103,17 @@ func _setup_environment() -> void:
 func _process(_delta: float) -> void:
 	_prune_selection()
 	order_lines.show_for(selection)
+	_update_hover()
+
+
+## Wat er onder de muis hangt. Het label van die eenheid laat dan hoogte en snelheid zien.
+func _update_hover() -> void:
+	if not Sim.running:
+		return
+	var pos := get_viewport().get_mouse_position()
+	var over_ui := hud != null and hud.is_over_ui(pos)
+	var u := null if over_ui else _unit_at(pos)
+	Sim.hovered_id = 0 if u == null else u.get_instance_id()
 
 
 # ------------------------------------------------------------------ invoer

@@ -187,3 +187,8 @@ func set_context_help(text: String) -> void:
 	if _help == null:
 		return
 	_help.text = text if text == "" else text + "\n" + _help_static
+
+
+## Ligt de muis boven het infopaneel? Dan is er geen eenheid "onder de muis".
+func is_over_ui(screen: Vector2) -> bool:
+	return panel != null and panel.visible and panel.get_global_rect().has_point(screen)

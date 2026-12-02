@@ -738,6 +738,11 @@ func _update_label(zoomed_out: bool) -> void:
 	if not shown:
 		return
 	var t := display_name
+	# Hoogte en snelheid bij het toestel zelf, maar alleen als je er iets mee doet: geselecteerd,
+	# onder de muis of ver uitgezoomd. Anders wordt elk label een zin.
+	var detail := selected or Sim.hovered_id == get_instance_id() or zoomed_out
+	if is_aircraft() and detail and parked_at == null:
+		t += " · %s · %d km/u" % [alt_text(), int(move_speed_kmh())]
 	if kind == Kind.BASE:
 		t = "%s %d/%d" % [display_name, health, max_health]
 	elif max_ammo > 0 and team == Sim.BLUE:
