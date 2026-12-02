@@ -37,6 +37,9 @@ func _on_tick() -> void:
 			if u.movable and away.length_squared() > 0.0:
 				u.destination = u.pos + away * EVADE_KM
 				u.pos.y = u.cruise_alt_km
+			# Wegduiken met de naverbrander erbij, als er genoeg brandstof is.
+			if u.kind == Unit.Kind.FIGHTER and u.can_afterburner():
+				u.afterburner = true
 			_set_radar(u, false, RADAR_OFF_S)
 		elif u.team == Sim.BLUE:
 			# Blauw is van de speler: alleen de radar uitzetten, geen koerswijziging.
@@ -64,4 +67,6 @@ func _process(_delta: float) -> void:
 			# alleen terugzetten wat een radar heeft en niet door de speler zelf is uitgezet
 			if u.radar_range_km > 0.0 and not u.emitting:
 				u.emitting = true
+			if u.kind == Unit.Kind.FIGHTER:
+				u.afterburner = false  # het wegduiken is klaar
 			_quiet_until.erase(u)

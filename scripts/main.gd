@@ -24,6 +24,7 @@ var _press_pos := Vector2.ZERO
 var _shot_path := ""
 var _shot_warmup := 0.0
 var _shot_select := ""
+var _shot_ab := false   ## --ab: zet de naverbrander aan op de selectie, voor een schermafbeelding
 
 
 func _ready() -> void:
@@ -66,7 +67,9 @@ func _ready() -> void:
 	Sim.say("Verdedig de drie bases. Kruisraketten vliegen laag en verschijnen pas laat op de kustradar.")
 
 	var args := OS.get_cmdline_user_args()
-	if "--sensortest" in args:
+	if "--afterburnertest" in args:
+		add_child(load("res://tests/afterburner_test.gd").new())
+	elif "--sensortest" in args:
 		add_child(load("res://tests/sensor_test.gd").new())
 	elif "--autotest" in args:
 		_run_autotest.call_deferred()
@@ -116,6 +119,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match (event as InputEventKey).keycode:
 			KEY_R:
 				_toggle_radar()
+			KEY_B:
+				_toggle_afterburner()
 			KEY_F:
 				if selected:
 					camera.follow = selected
@@ -287,6 +292,25 @@ func _own_selection() -> Array[Unit]:
 # ------------------------------------------------------------------ orders
 
 ## R: radar aan of uit voor de hele selectie. Allemaal dezelfde kant op, volgens de eerste met een radar.
+## #naverbrander: aan of uit voor elk geselecteerd jagerkoppel dat het mag.
+func _toggle_afterburner() -> void:
+	var jets: Array[Unit] = []
+	for u in _own_selection():
+		if u.kind == Unit.Kind.FIGHTER:
+			jets.append(u)
+	if jets.is_empty():
+		return
+	var lead: Unit = selected if selected in jets else jets[0]
+	var on := not lead.afterburner
+	for u in jets:
+		if on and not u.can_afterburner():
+			continue  # te weinig brandstof om hem aan te zetten
+		u.afterburner = on
+	if jets.size() == 1:
+		Sim.say("%s: naverbrander %s" % [lead.display_name, "aan" if on else "uit"],
+			Unit.WARN_COLOR if on else Color(0.85, 0.9, 1.0))
+
+
 func _toggle_radar() -> void:
 	var radars: Array[Unit] = []
 	for u in _own_selection():
@@ -485,6 +509,8 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 			_shot_select = a.substr(9)
 		elif a == "--follow":
 			_shot_follow = true
+		elif a == "--ab":
+			_shot_ab = true
 		elif a.begins_with("--move="):
 			var m := a.substr(7).split(",")
 			_shot_move = Vector2(m[0].to_float(), m[1].to_float())
@@ -535,6 +561,10 @@ func _take_shot() -> void:
 					picked.append(u)
 					break
 		_set_selection(picked)
+		if _shot_ab:
+			for u in picked:
+				if u.kind == Unit.Kind.FIGHTER:
+					u.afterburner = true
 		if (_shot_follow or names.size() == 1) and selected:
 			camera.follow = selected
 	for i in 4:

@@ -164,7 +164,7 @@ func _own_text(u: Unit) -> String:
 		status.append(("Op de grond op " if u.is_aircraft() else "Ligt in ") + u.parked_at.display_name)
 	else:
 		if u.speed_kmh > 0.0:
-			status.append("%d km/u" % int(u.speed_kmh))
+			status.append("%d km/u" % int(u.move_speed_kmh()))
 		if u.is_aircraft():
 			status.append("hoogte " + u.alt_text())
 	if u.kind == Unit.Kind.FIGHTER:
@@ -191,6 +191,16 @@ func _own_text(u: Unit) -> String:
 		else:
 			lines.append("Onzichtbaar voor antiradarraketten en vijandelijke jagers, maar blind")
 		_section(out, "Sensoren", "\n".join(lines))
+
+	if u.kind == Unit.Kind.FIGHTER and u.max_fuel_s > 0.0:
+		var fuel := PackedStringArray()
+		if u.afterburner:
+			fuel.append("[color=#ffd27a]AAN[/color] · %d km/u · nog %d min brandstof" % [
+				int(u.move_speed_kmh()), int(u.afterburner_seconds_left() / 60.0)])
+		else:
+			fuel.append("UIT · %d km/u · nog %d min brandstof" % [int(u.move_speed_kmh()), int(u.fuel_s / 60.0)])
+		fuel.append("Aanzetten kost vier keer zoveel brandstof en vijandelijke radars zien je %d%% verder" % int(round((UnitFactory.AFTERBURNER_DETECT - 1.0) * 100.0)))
+		_section(out, "Naverbrander", "\n".join(fuel))
 
 	if u.max_ammo > 0:
 		var lines := PackedStringArray()
@@ -402,6 +412,21 @@ func _own_actions(u: Unit) -> Array:
 				"tip": mp if mp != "" else "De geselecteerde jagers worden één vlucht",
 				"call": func(): Flights.merge(sel, u)})
 		out.append({"title": "Vlucht", "buttons": fl})
+
+	if u.kind == Unit.Kind.FIGHTER:
+		var ab: Array = []
+		var can := u.can_afterburner()
+		var problem := ""
+		if u.max_fuel_s <= 0.0:
+			problem = "Dit toestel heeft geen brandstof aan boord"
+		elif not can and not u.afterburner:
+			problem = "Brandstof te krap: onder %d min speltijd gaat hij niet aan" % int(UnitFactory.AFTERBURNER_MIN_FUEL_S / 60.0)
+		ab.append({"key": "ab", "text": "Naverbrander", "pressed": u.afterburner,
+			"disabled": not can and not u.afterburner,
+			"tip": problem if problem != "" else
+				"Sneller en wendbaarder, maar vier keer zoveel brandstof en vijandelijke radars zien je verder",
+			"call": func(): u.afterburner = not u.afterburner})
+		out.append({"title": "Naverbrander aan/uit (B)", "buttons": ab})
 
 	if u.max_ammo > 0:
 		var tg: Array = []
