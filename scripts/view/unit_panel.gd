@@ -958,10 +958,10 @@ func _hint_text(u: Unit, own: bool) -> String:
 	if not own:
 		return "Je ziet alleen wat je sensoren weten. Rechterklik met eigen eenheden op dit contact: doel. Esc: selectie weg"
 	if u.kind == Unit.Kind.BASE:
-		return "Rechterklik met vliegtuigen of schepen op een basis: landen of aanmeren"
+		return ""  # de vaste help rechtsonder zegt dit al; twee keer is één te veel
 	var tips := PackedStringArray()
 	if u.movable:
-		tips.append("Rechterklik: erheen, op een vijand: doel, op een basis: landen")
+		tips.append("Rechterklik: erheen, op een vijand: doel")
 	if u.radar_range_km > 0.0:
 		tips.append("R: radar")
 	tips.append("F: volgen")
