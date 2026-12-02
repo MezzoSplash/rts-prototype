@@ -32,6 +32,21 @@ func _ready() -> void:
 	_ok("km/u" in chosen, "met selectie staat de snelheid erbij (%s)" % chosen)
 	_ok("km ·" in chosen or " km" in chosen, "met selectie staat de hoogte erbij (%s)" % chosen)
 
+	# Een rode jager met kwaliteit 2 of hoger: dezelfde regel, maar alleen als je hem echt ziet.
+	var red := UnitFactory.red_fighters("Test Rood", Geo.to_map(52.6, 4.0))
+	Sim.add_unit(red)
+	red._q = 2
+	red.selected = false
+	Sim.hovered_id = 0
+	red._update_label(false)
+	var red_plain := red.label.text
+	_ok(red_plain.begins_with("Test Rood") and not "km/u" in red_plain,
+		"rode jager zonder selectie: naam en munitie, geen snelheid (%s)" % red_plain)
+	red.selected = true
+	red._update_label(false)
+	_ok("km/u" in red.label.text, "rode jager met selectie: hoogte en snelheid erbij (%s)" % red.label.text)
+	red.selected = false
+
 	# Hover doet hetzelfde als een selectie, zonder de selectie te veranderen.
 	jet.selected = false
 	Sim.hovered_id = jet.get_instance_id()
