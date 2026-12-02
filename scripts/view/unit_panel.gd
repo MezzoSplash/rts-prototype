@@ -24,6 +24,12 @@ var _action_buttons: Array[Button] = []
 var _group_title: Label
 var _group: HFlowContainer
 var _hint: Label
+var _core: Label                 ## kernregel bovenaan: aantal · hoogte · snelheid · brandstof
+var _tab_bar: HBoxContainer      ## Sensoren | Bewapening | Vlucht
+var _tab := 0                    ## welke tab open staat
+var _scroll: ScrollContainer     ## alles onder de kop, zodat het paneel nooit buiten beeld loopt
+var _content: VBoxContainer
+var _bar: HFlowContainer         ## vaste actiebalk: wat je bijna altijd doet, met tooltip
 var _timer := 0.0
 var _group_key := ""
 var _last_primary: Unit = null
@@ -31,7 +37,9 @@ var _last_primary: Unit = null
 
 func _ready() -> void:
 	custom_minimum_size.x = WIDTH
-	size_flags_vertical = Control.SIZE_SHRINK_END
+	# Het paneel vult de hoogte die de HUD hem geeft en niet meer; wat niet past scrolt. Zo valt er
+	# nooit meer iets onder het scherm weg.
+	size_flags_vertical = Control.SIZE_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.035, 0.065, 0.1, 0.92)
 	style.border_color = Color(0.38, 0.68, 1.0, 0.35)
@@ -45,13 +53,39 @@ func _ready() -> void:
 	add_child(box)
 
 	_title = _label(box, 19)
-	_subtitle = _label(box, 13)
+	_subtitle = _label(box, 12)
 	_subtitle.modulate = Color(DIM_COLOR)
+	# De kernregel staat altijd op dezelfde plek, wat er ook geselecteerd is.
+	_core = _label(box, 13)
+	_core.modulate = Color(0.86, 0.92, 1.0)
 	_preview = UnitPreview.new()
-	_preview.custom_minimum_size.y = 120
+	_preview.custom_minimum_size.y = 96
 	box.add_child(_preview)
-	_caption = _label(box, 12)
+	_caption = _label(box, 11)
 	_caption.modulate = Color(DIM_COLOR)
+
+	# Tabs: elk onderwerp zijn eigen blad, met de knoppen die erbij horen.
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.add_theme_constant_override("separation", 4)
+	box.add_child(_tab_bar)
+	for i in 3:
+		var b := Button.new()
+		b.text = ["Sensoren", "Bewapening", "Vlucht"][i]
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 12)
+		b.pressed.connect(_set_tab.bind(i))
+		_tab_bar.add_child(b)
+
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(_scroll)
+	_content = VBoxContainer.new()
+	_content.add_theme_constant_override("separation", 5)
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_content)
 
 	_body = RichTextLabel.new()
 	_body.bbcode_enabled = true
@@ -59,23 +93,30 @@ func _ready() -> void:
 	_body.scroll_active = false
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_font_size_override("normal_font_size", 13)
 	_body.add_theme_font_size_override("bold_font_size", 13)
 	_body.add_theme_constant_override("line_separation", 2)
-	box.add_child(_body)
-
 	_actions = VBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 4)
-	box.add_child(_actions)
+	_content.add_child(_actions)
 
-	_group_title = _label(box, 11)
+	_content.add_child(_body)
+
+	_group_title = _label(_content, 11)
 	_group_title.modulate = Color(HEAD_COLOR)
 	_group = HFlowContainer.new()
 	_group.add_theme_constant_override("h_separation", 4)
 	_group.add_theme_constant_override("v_separation", 4)
-	box.add_child(_group)
+	_content.add_child(_group)
 
-	_hint = _label(box, 12)
+	# Vaste actiebalk, altijd op dezelfde plek, met de uitleg als tooltip in plaats van als tekst.
+	_bar = HFlowContainer.new()
+	_bar.add_theme_constant_override("h_separation", 4)
+	_bar.add_theme_constant_override("v_separation", 4)
+	box.add_child(_bar)
+
+	_hint = _label(box, 11)
 	_hint.modulate = Color(DIM_COLOR)
 
 
@@ -90,6 +131,7 @@ func _label(parent: Control, font_size: int) -> Label:
 func _process(delta: float) -> void:
 	var u: Unit = main.selected if main else null
 	visible = u != null and is_instance_valid(u) and u.alive
+	_fit_height()
 	if not visible:
 		_last_primary = null
 		return
@@ -100,18 +142,100 @@ func _process(delta: float) -> void:
 		_refresh(u)
 
 
+## Een andere tab kiezen: knoppen en tekst horen bij dat onderwerp.
+## Het paneel groeit mee met de tekst tot het scherm vol is; daarna scrolt de inhoud. Zo valt er nooit
+## iets onder het scherm weg, en is het paneel ook niet onnodig hoog.
+func _fit_height() -> void:
+	var room := 800.0
+	if get_parent() is Control:
+		room = maxf((get_parent() as Control).size.y, 260.0)
+	var text_h := 0.0
+	if _body != null:
+		text_h = minf(float(_body.get_content_height()), 420.0)
+	var want := 290.0 + text_h
+	custom_minimum_size.y = clampf(want, 300.0, room - 6.0)
+
+
+func _set_tab(i: int) -> void:
+	if _tab == i:
+		return
+	_tab = clampi(i, 0, 2)
+	_action_sig = ""  # knoppen opnieuw opbouwen
+	var u: Unit = main.selected if main else null
+	if u != null and is_instance_valid(u):
+		_refresh(u)
+
+
+## De kernregel bovenaan: aantal, hoogte, snelheid en brandstof in één regel.
+func _core_line(u: Unit) -> String:
+	var parts := PackedStringArray()
+	if u.kind == Unit.Kind.FIGHTER:
+		parts.append("%d/%d toestellen" % [u.health, u.max_health])
+	elif u.max_health > 1:
+		parts.append("staat %d/%d" % [u.health, u.max_health])
+	if u.parked_at != null:
+		parts.append("aan de grond" if u.is_aircraft() else "in de haven")
+	else:
+		if u.is_aircraft():
+			parts.append("hoogte " + u.alt_text())
+		if u.speed_kmh > 0.0:
+			parts.append("%d km/u" % int(u.move_speed_kmh()))
+	if u.max_fuel_s > 0.0:
+		parts.append("brandstof %s" % _game_time(u.fuel_s))
+	elif u.max_ammo > 0 and u.kind != Unit.Kind.BASE:
+		parts.append("%d/%d raketten" % [u.ammo, u.max_ammo])
+	return " · ".join(parts)
+
+
+## Welke knoppengroepen horen bij de open tab.
+func _groups_for_tab(groups: Array, u: Unit) -> Array:
+	var titles: Array = []
+	match _tab:
+		0:
+			titles = ["Bouwen", "Wachtrij"]
+		1:
+			titles = ["Bewapening", "Bewapening (kiezen kan op de grond)", "Doel kiezen (of rechterklik op een vijand)"]
+		2:
+			titles = ["Opdracht", "Vlucht", "Naverbrander aan/uit (B)"]
+	var out: Array = []
+	for g in groups:
+		if g["title"] in titles:
+			out.append(g)
+	return out
+
+
 func _refresh(u: Unit) -> void:
 	var q := Sim.quality(Sim.BLUE, u)
 	var own := u.team == Sim.BLUE
 	_fill_header(u, q, own)
+	_core.text = _core_line(u)
+	_tab_bar.visible = true
+	var names := ["Sensoren", "Bewapening", "Vlucht"]
 	if not own:
-		_body.text = _enemy_text(u, q)
+		names = ["Contact", "Wapens", "Beweging"]
 	elif u.kind == Unit.Kind.BASE:
-		_body.text = _base_text(u)
+		names = ["Basis", "Bewapening", "Vlucht"]
+	for i in 3:
+		var b := _tab_bar.get_child(i) as Button
+		b.text = names[i]
+		b.button_pressed = i == _tab
+		b.modulate = Color(1, 1, 1) if i == _tab else Color(0.72, 0.78, 0.85)
+	var groups: Array = _own_actions(u) if own else []
+	if not own:
+		_body.text = _enemy_text(u, q) if _tab == 0 else ""
+	elif u.kind == Unit.Kind.BASE:
+		_body.text = _base_text(u) if _tab == 0 else ""
 	else:
-		_body.text = _own_text(u)
-	_fill_actions(_own_actions(u) if own else [])
+		match _tab:
+			0:
+				_body.text = _sensors_text(u)
+			1:
+				_body.text = _weapons_text(u)
+			_:
+				_body.text = _flight_text(u)
+	_fill_actions(_groups_for_tab(groups, u) if own else [])
 	_fill_group()
+	_fill_bar(u, own)
 	_hint.text = _hint_text(u, own)
 
 
@@ -222,6 +346,115 @@ func _own_text(u: Unit) -> String:
 		_section(out, "Radarwaarschuwing", _rwr_text(u))
 
 	_section(out, "Huidig doel", _task_text(u))
+	return "\n".join(out)
+
+
+## De vaste actiebalk: de drie dingen die je bijna altijd doet, met uitleg als tooltip.
+func _fill_bar(u: Unit, own: bool) -> void:
+	for c in _bar.get_children():
+		c.queue_free()
+	if not own or u.kind == Unit.Kind.BASE:
+		return
+	if u.radar_range_km > 0.0:
+		_bar_button("Radar (R)", "Aan: hij ziet meer, maar de vijand ziet hem ook. Uit: blind maar onzichtbaar.",
+			func(): u.emitting = not u.emitting)
+	if u.kind == Unit.Kind.FIGHTER:
+		_bar_button("Naverbrander (B)", "Sneller, maar vier keer zoveel brandstof en vijandelijke radars zien je verder.",
+			func(): _toggle_ab(u))
+	if u.movable and u.parked_at == null and u.return_to == null:
+		var b := u.nearest_base()
+		if b != null:
+			_bar_button("Landen" if u.is_aircraft() else "Naar de haven",
+				"Terug naar %s om te tanken en te herladen." % b.display_name,
+				func(): u.order_return(b))
+
+
+func _toggle_ab(u: Unit) -> void:
+	if u.afterburner or u.can_afterburner():
+		u.afterburner = not u.afterburner
+
+
+func _bar_button(text: String, tip: String, call: Callable) -> void:
+	var btn := Button.new()
+	btn.text = text
+	btn.tooltip_text = tip
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", 12)
+	btn.pressed.connect(call)
+	_bar.add_child(btn)
+
+
+## Tab Sensoren: status, radar en de radarwaarschuwing.
+func _sensors_text(u: Unit) -> String:
+	var out := PackedStringArray()
+	var status := PackedStringArray()
+	if u.parked_at != null and is_instance_valid(u.parked_at):
+		status.append(("Op de grond op " if u.is_aircraft() else "Ligt in ") + u.parked_at.display_name)
+	if u.max_fuel_s > 0.0:
+		var low := u.return_to != null and u._resume_point != null
+		var fuel := "brandstof %s (%s)" % [_game_time(u.fuel_s), _real_time(u.fuel_s)]
+		status.append(("[color=%s]%s[/color]" % [WARN_HTML, fuel]) if low else fuel)
+	if not status.is_empty():
+		_section(out, "Status", " · ".join(status))
+	if u.radar_range_km > 0.0:
+		var cov := u.coverage_km()
+		var state := "[color=#7dffa0]AAN[/color]" if u.emitting else "[color=#ff8a6a]UIT[/color]"
+		var lines := PackedStringArray()
+		var seen := " · ziet %s" % _count_text(u.tracks.size(), "contact", "contacten") if u.emitting else ""
+		lines.append("Radar %s · %d km · %s%s" % [state, int(u.radar_range_km), QUALITY_NAMES.get(u.radar_quality, "?"), seen])
+		if u.parked_at != null and u.is_aircraft():
+			lines.append("Op de grond staat de radar uit")
+		elif u.emitting:
+			lines.append("Vliegtuigen tot %d km, laagvliegers tot %d km" % [int(cov.x), int(cov.y)])
+			if u.radar_arc_deg < 179.5:
+				lines.append("Kegel van %d° naar voren: het doel moet voor de neus hangen" % int(u.radar_arc_deg * 2.0))
+		else:
+			lines.append("Onzichtbaar voor antiradarraketten en vijandelijke jagers, maar blind")
+		_section(out, "Radar", "\n".join(lines))
+	if u.rwr_range_km > 0.0:
+		_section(out, "Radarwaarschuwing", _rwr_text(u))
+	return "\n".join(out)
+
+
+## Tab Bewapening: waarmee hij schiet en waarop.
+func _weapons_text(u: Unit) -> String:
+	var out := PackedStringArray()
+	if u.max_ammo > 0:
+		var lines := PackedStringArray()
+		if u.loadout != "":
+			var l: Dictionary = UnitFactory.LOADOUTS[u.loadout]
+			lines.append("%s: %s" % [l["naam"], l["uitleg"]])
+		else:
+			lines.append(u.weapon_name)
+		var ammo_color := "#ff8a6a" if u.ammo <= u.max_ammo / 4 else "#e8eef5"
+		lines.append("[color=%s]%d/%d raketten[/color] · bereik %d km · trefkans %d%% · %s tegelijk" % [
+			ammo_color, u.ammo, u.max_ammo, int(u.weapon_range_km), int(round(u.pk * 100.0)),
+			_count_text(u.channels, "doel", "doelen")])
+		var reload := _reload_text(u)
+		if reload != "":
+			lines.append(reload)
+		_section(out, "Wapens", "\n".join(lines))
+	_section(out, "Huidig doel", _task_text(u))
+	return "\n".join(out)
+
+
+## Tab Vlucht: brandstof, naverbrander en waar hij heen gaat.
+func _flight_text(u: Unit) -> String:
+	var out := PackedStringArray()
+	if u.kind == Unit.Kind.FIGHTER and u.max_fuel_s > 0.0:
+		var fuel := PackedStringArray()
+		if u.afterburner:
+			fuel.append("[color=#ffd27a]Naverbrander AAN[/color] · %d km/u · nog %d min brandstof" % [
+				int(u.move_speed_kmh()), int(u.afterburner_seconds_left() / 60.0)])
+		else:
+			fuel.append("Naverbrander uit · %d km/u · nog %d min brandstof" % [
+				int(u.move_speed_kmh()), int(u.fuel_s / 60.0)])
+		fuel.append("Aanzetten kost vier keer zoveel brandstof en vijandelijke radars zien je %d%% verder" % int(round((UnitFactory.AFTERBURNER_DETECT - 1.0) * 100.0)))
+		_section(out, "Brandstof", "\n".join(fuel))
+	if u.movable:
+		_section(out, "Beweging", _move_text(u))
+	elif u.max_ammo <= 0 and u.radar_range_km > 0.0:
+		_section(out, "Rol", "Waarschuwt vroeg; schiet zelf niet")
 	return "\n".join(out)
 
 
