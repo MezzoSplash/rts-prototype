@@ -27,6 +27,7 @@ var _hint: Label
 var _core: Label                 ## kernregel bovenaan: aantal · hoogte · snelheid · brandstof
 var _tab_bar: HBoxContainer      ## Sensoren | Bewapening | Vlucht
 var _tab := 0                    ## welke tab open staat
+var _last_id := 0                ## welke eenheid er vorige keer stond: bij een nieuwe basis opent Bouwen
 var _scroll: ScrollContainer     ## alles onder de kop, zodat het paneel nooit buiten beeld loopt
 var _content: VBoxContainer
 var _bar: HFlowContainer         ## vaste actiebalk: wat je bijna altijd doet, met tooltip
@@ -52,15 +53,23 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 5)
 	add_child(box)
 
-	_title = _label(box, 19)
-	_subtitle = _label(box, 12)
+	# Kop: het draaiende model naast de naam, zodat het tabvak de hoogte houdt.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	box.add_child(head)
+	_preview = UnitPreview.new()
+	_preview.custom_minimum_size = Vector2(84, 84)
+	head.add_child(_preview)
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(names)
+	_title = _label(names, 19)
+	_subtitle = _label(names, 12)
 	_subtitle.modulate = Color(DIM_COLOR)
 	# De kernregel staat altijd op dezelfde plek, wat er ook geselecteerd is.
 	_core = _label(box, 13)
 	_core.modulate = Color(0.86, 0.92, 1.0)
-	_preview = UnitPreview.new()
-	_preview.custom_minimum_size.y = 96
-	box.add_child(_preview)
 	_caption = _label(box, 11)
 	_caption.modulate = Color(DIM_COLOR)
 
@@ -68,9 +77,9 @@ func _ready() -> void:
 	_tab_bar = HBoxContainer.new()
 	_tab_bar.add_theme_constant_override("separation", 4)
 	box.add_child(_tab_bar)
-	for i in 3:
+	for i in 4:
 		var b := Button.new()
-		b.text = ["Sensoren", "Bewapening", "Vlucht"][i]
+		b.text = ["Sensoren", "Bewapening", "Vlucht", "Bouwen"][i]
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 12)
@@ -118,6 +127,7 @@ func _ready() -> void:
 
 	_hint = _label(box, 11)
 	_hint.modulate = Color(DIM_COLOR)
+	_hint.visible = false  # de uitleg staat in de help rechtsonder, niet meer als regel onder het paneel
 
 
 func _label(parent: Control, font_size: int) -> Label:
@@ -131,6 +141,8 @@ func _label(parent: Control, font_size: int) -> Label:
 func _process(delta: float) -> void:
 	var u: Unit = main.selected if main else null
 	visible = u != null and is_instance_valid(u) and u.alive
+	if not visible and main and main.hud:
+		main.hud.set_context_help("")
 	_fit_height()
 	if not visible:
 		_last_primary = null
@@ -157,9 +169,13 @@ func _fit_height() -> void:
 
 
 func _set_tab(i: int) -> void:
+	if i < 0 or i >= _tab_bar.get_child_count():
+		return
+	if not (_tab_bar.get_child(i) as Button).visible:
+		return  # deze tab hoort niet bij deze eenheid
 	if _tab == i:
 		return
-	_tab = clampi(i, 0, 2)
+	_tab = i
 	_action_sig = ""  # knoppen opnieuw opbouwen
 	var u: Unit = main.selected if main else null
 	if u != null and is_instance_valid(u):
@@ -192,7 +208,9 @@ func _groups_for_tab(groups: Array, u: Unit) -> Array:
 	var titles: Array = []
 	match _tab:
 		0:
-			titles = ["Bouwen", "Wachtrij"]
+			titles = ["Op de basis", "Bouwen", "Wachtrij"]
+		3:
+			titles = ["Lucht", "Zee", "Land", "Wachtrij"]
 		1:
 			titles = ["Bewapening", "Bewapening (kiezen kan op de grond)", "Doel kiezen (of rechterklik op een vijand)"]
 		2:
@@ -207,24 +225,44 @@ func _groups_for_tab(groups: Array, u: Unit) -> Array:
 func _refresh(u: Unit) -> void:
 	var q := Sim.quality(Sim.BLUE, u)
 	var own := u.team == Sim.BLUE
+	# Een basis selecteren betekent bijna altijd: bouwen. Dus opent die tab meteen.
+	if u.get_instance_id() != _last_id:
+		_last_id = u.get_instance_id()
+		if own and u.kind == Unit.Kind.BASE:
+			_tab = 3
 	_fill_header(u, q, own)
 	_core.text = _core_line(u)
 	_tab_bar.visible = true
-	var names := ["Sensoren", "Bewapening", "Vlucht"]
+	var names := ["Sensoren", "Bewapening", "Vlucht", "Bouwen"]
+	var shown := [true, true, true, false]
 	if not own:
-		names = ["Contact", "Wapens", "Beweging"]
+		names = ["Contact", "Wapens", "Beweging", ""]
+		shown = [true, false, false, false]
 	elif u.kind == Unit.Kind.BASE:
-		names = ["Basis", "Bewapening", "Vlucht"]
-	for i in 3:
+		names = ["Basis", "Lucht", "Zee", "Bouwen"]
+		shown = [true, false, false, true]
+	for i in 4:
 		var b := _tab_bar.get_child(i) as Button
 		b.text = names[i]
+		b.visible = shown[i]
+	for i in 4:
+		if shown[i] and not shown[mini(_tab, 3)]:
+			_tab = i
+			break
+	for i in 4:
+		var b := _tab_bar.get_child(i) as Button
 		b.button_pressed = i == _tab
 		b.modulate = Color(1, 1, 1) if i == _tab else Color(0.72, 0.78, 0.85)
 	var groups: Array = _own_actions(u) if own else []
 	if not own:
 		_body.text = _enemy_text(u, q) if _tab == 0 else ""
 	elif u.kind == Unit.Kind.BASE:
-		_body.text = _base_text(u) if _tab == 0 else ""
+		if _tab == 0:
+			_body.text = _base_text(u)
+		elif _tab == 3:
+			_body.text = _base_build_text(u)
+		else:
+			_body.text = ""
 	else:
 		match _tab:
 			0:
@@ -237,6 +275,8 @@ func _refresh(u: Unit) -> void:
 	_fill_group()
 	_fill_bar(u, own)
 	_hint.text = _hint_text(u, own)
+	if main and main.hud:
+		main.hud.set_context_help(_hint_text(u, own))
 
 
 # ------------------------------------------------------------------ kop en plaatje
@@ -295,10 +335,9 @@ func _own_text(u: Unit) -> String:
 		status.append("%d van %d toestellen" % [u.health, u.max_health])
 	elif u.max_health > 1:
 		status.append("staat %d/%d" % [u.health, u.max_health])
-	if u.max_fuel_s > 0.0:
-		var low := u.return_to != null and u._resume_point != null
-		var fuel := "brandstof %s (%s)" % [_game_time(u.fuel_s), _real_time(u.fuel_s)]
-		status.append(("[color=%s]%s[/color]" % [WARN_HTML, fuel]) if low else fuel)
+	# Brandstof staat in de kernregel bovenaan; hier alleen nog of het krap wordt.
+	if u.max_fuel_s > 0.0 and u.return_to != null and u._resume_point != null:
+		status.append("[color=%s]brandstof krap: terug naar de basis[/color]" % WARN_HTML)
 	if not status.is_empty():
 		_section(out, "Status", " · ".join(status))
 
@@ -390,10 +429,9 @@ func _sensors_text(u: Unit) -> String:
 	var status := PackedStringArray()
 	if u.parked_at != null and is_instance_valid(u.parked_at):
 		status.append(("Op de grond op " if u.is_aircraft() else "Ligt in ") + u.parked_at.display_name)
-	if u.max_fuel_s > 0.0:
-		var low := u.return_to != null and u._resume_point != null
-		var fuel := "brandstof %s (%s)" % [_game_time(u.fuel_s), _real_time(u.fuel_s)]
-		status.append(("[color=%s]%s[/color]" % [WARN_HTML, fuel]) if low else fuel)
+	# Brandstof staat in de kernregel bovenaan; hier alleen nog of het krap wordt.
+	if u.max_fuel_s > 0.0 and u.return_to != null and u._resume_point != null:
+		status.append("[color=%s]brandstof krap: terug naar de basis[/color]" % WARN_HTML)
 	if not status.is_empty():
 		_section(out, "Status", " · ".join(status))
 	if u.radar_range_km > 0.0:
@@ -561,6 +599,25 @@ func _move_text(u: Unit) -> String:
 
 # ------------------------------------------------------------------ basis
 
+## Tab Bouwen: het budget en wat er in de wachtrij staat, met per regel hoe lang het nog duurt.
+func _base_build_text(b: Unit) -> String:
+	var out := PackedStringArray()
+	_section(out, "Budget", "%d mln · eenheden kosten eenmalig, de bouw duurt spel- en echte tijd" % int(Sim.budget[b.team]))
+	if b.build_queue.is_empty():
+		_section(out, "Wachtrij", "Leeg: kies hierboven wat er gebouwd moet worden")
+	else:
+		var lines := PackedStringArray()
+		for i in b.build_queue.size():
+			var item: Dictionary = b.build_queue[i]
+			var naam: String = Production.CATALOG[item["id"]]["naam"]
+			if i == 0:
+				lines.append("Bouwt nu %s: klaar over %s (%s)" % [naam, _game_time(item["left_s"]), _real_time(item["left_s"])])
+			else:
+				lines.append("%d. %s" % [i + 1, naam])
+		_section(out, "Wachtrij", "\n".join(lines))
+	return "\n".join(out)
+
+
 func _base_text(b: Unit) -> String:
 	var out := PackedStringArray()
 	var status := PackedStringArray()
@@ -684,17 +741,24 @@ func _own_actions(u: Unit) -> Array:
 
 func _base_actions(b: Unit) -> Array:
 	var out: Array = []
-	var build: Array = []
-	for id in b.build_options:
-		var c: Dictionary = Production.CATALOG[id]
-		var problem := Production.problem(b, id)
-		var item_id: String = id
-		build.append({"key": "b" + id, "text": "%s · %d mln" % [c["naam"], int(c["kosten"])],
-			"disabled": problem != "",
-			"tip": "Bouwtijd %s (%s)%s" % [_game_time(c["tijd_s"]), _real_time(c["tijd_s"]),
-				"" if problem == "" else ": " + problem],
-			"call": func(): Production.queue(b, item_id)})
-	out.append({"title": "Bouwen", "buttons": build})
+	# Drie rijen: lucht, zee en land. Wat er (nog) niet is, staat er als uitgegrijsde regel bij.
+	for cat in [["lucht", "Lucht"], ["zee", "Zee"], ["land", "Land"]]:
+		var row: Array = []
+		for id in b.build_options:
+			var c: Dictionary = Production.CATALOG[id]
+			if String(c.get("cat", "")) != cat[0]:
+				continue
+			var problem := Production.problem(b, id)
+			var item_id: String = id
+			row.append({"key": "b" + id, "text": "%s · %d mln" % [c["naam"], int(c["kosten"])],
+				"disabled": problem != "",
+				"tip": "Bouwtijd %s (%s)%s" % [_game_time(c["tijd_s"]), _real_time(c["tijd_s"]),
+					"" if problem == "" else ": " + problem],
+				"call": func(): Production.queue(b, item_id)})
+		if row.is_empty():
+			row.append({"key": "none" + String(cat[0]), "text": "nog niets te bouwen", "disabled": true,
+				"tip": "Deze categorie komt met de nieuwe eenheden", "call": func(): pass})
+		out.append({"title": String(cat[1]), "buttons": row})
 
 	if not b.build_queue.is_empty():
 		var q: Array = []

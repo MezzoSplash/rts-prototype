@@ -498,6 +498,7 @@ var _shot_move = null
 var _shot_after := 0.0
 var _shot_queue := ""
 var _shot_attack := ""
+var _shot_tab := -1
 
 func _parse_shot_args(args: PackedStringArray) -> bool:
 	for a in args:
@@ -520,6 +521,8 @@ func _parse_shot_args(args: PackedStringArray) -> bool:
 			_shot_queue = a.substr(8)
 		elif a.begins_with("--attack="):
 			_shot_attack = a.substr(9)
+		elif a.begins_with("--tab="):
+			_shot_tab = a.substr(6).to_int()
 		elif a.begins_with("--box="):
 			var b := a.substr(6).split(",")
 			_shot_box = Rect2(b[0].to_float(), b[1].to_float(), 0, 0).expand(Vector2(b[2].to_float(), b[3].to_float()))
@@ -540,6 +543,8 @@ func _named(n: String) -> Unit:
 
 func _take_shot() -> void:
 	Sim.running = false
+	if _shot_tab >= 0 and hud != null and hud.panel != null:
+		hud.panel._set_tab(_shot_tab)
 	var slim := "--slim" in OS.get_cmdline_user_args()
 	for item in _shot_queue.split(";", false):
 		var parts := item.split(":")
