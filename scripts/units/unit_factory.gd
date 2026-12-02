@@ -94,6 +94,13 @@ static func frigate(name: String, at: Vector3, home_port: Unit = null) -> Unit:
 	return u
 
 
+## Kruishoogte en kruissnelheid: vaste, afgeronde stappen. Laag vliegen houdt je onder de radarhorizon
+## van de vijand, maar je eigen radar reikt dan ook minder ver (4/3-aardemodel in Geo.radar_horizon_km).
+## Sneller vliegen kost meer brandstof.
+const ALT_STEPS := [0.1, 1.0, 5.0, 8.0, 12.0]   ## km
+const SPEED_STEPS := [0.7, 0.85, 1.0, 1.15]      ## factor op de eigen kruissnelheid
+
+
 ## Een vlucht van 1 tot 4 jagers (standaard een koppel van twee).
 static func fighters(name: String, at: Vector3, home_base: Unit, jets := 2, loadout := "middel") -> Unit:
 	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.BLUE, name, Vector3(at.x, 8.0, at.z))
