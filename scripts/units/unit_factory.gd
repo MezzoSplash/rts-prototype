@@ -118,7 +118,7 @@ static func tank(name: String, at: Vector3) -> Unit:
 	u.height_m = 2.8
 	u.model_size_km = 0.01      # 10 m: ware lengte, want de kaart is in kilometers
 	u.detect_factor = 1.0       # zichtbaarheid 7/10: groot en warm, maar klein naast een schip
-	u.health = 8                # taaiheid 8/10: één treffer zet hem niet stil
+	u.health = 8                # taaiheid 8/10 = acht treffers voor hij uitvalt
 	u.max_health = 8
 	return u
 
@@ -140,7 +140,7 @@ static func boat(name: String, at: Vector3) -> Unit:
 	u.height_m = 6.0
 	u.model_size_km = 0.045     # 45 m
 	u.detect_factor = 0.7       # zichtbaarheid 5/10: laag op het water, kleine radarromp
-	u.health = 4                # taaiheid 4/10: één torpedo is genoeg
+	u.health = 4                # taaiheid 4/10 = vier treffers voor hij zinkt
 	u.max_health = 4
 	return u
 

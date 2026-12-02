@@ -312,7 +312,13 @@ func _size_text(u: Unit) -> String:
 		Unit.Kind.FIGHTER:
 			return "Ware lengte %s per toestel" % length
 		Unit.Kind.BASE:
+			if u.model_note != "":
+				return "Ware grootte: %s van %s" % [u.model_note, length]
 			return "Ware grootte: start- en landingsbaan van %s" % length
+		Unit.Kind.TANK:
+			return "Ware lengte %s (romp), met het kanon erbij 9,7 m" % length
+		Unit.Kind.BOAT:
+			return "Ware lengte %s" % length
 	return "Ware lengte %s" % length
 
 
@@ -434,6 +440,14 @@ func _bar_button(text: String, tip: String, call: Callable) -> void:
 func _sensors_text(u: Unit) -> String:
 	var out := PackedStringArray()
 	var status := PackedStringArray()
+	if u.ground != 0:
+		# Land- en zee-eenheden: één regel met staat, snelheid en positie, en daarna de opdracht.
+		_section(out, "Status", u.status_text())
+		_section(out, "Opdracht", _move_text(u))
+		if u.max_ammo > 0:
+			_section(out, "Wapen", "%s · bereik %d km · %d/%d %s" % [
+				u.weapon_name, int(u.weapon_range_km), u.ammo, u.max_ammo, u.ammo_noun])
+		return "\n".join(out)
 	if u.parked_at != null and is_instance_valid(u.parked_at):
 		status.append(("Op de grond op " if u.is_aircraft() else "Ligt in ") + u.parked_at.display_name)
 	# Brandstof staat in de kernregel bovenaan; hier alleen nog of het krap wordt.
@@ -607,7 +621,7 @@ func _move_text(u: Unit) -> String:
 		var why := " (brandstof)" if u._resume_point != null else ""
 		return "Op weg om te %s %s%s: aankomst over ~%s" % [verb, u.return_to.display_name, why, _real_time(left)]
 	if u.destination == null:
-		return "Ligt stil" if u.kind == Unit.Kind.SHIP else "Staat stil"
+		return "Ligt stil" if (u.kind == Unit.Kind.SHIP or u.kind == Unit.Kind.BOAT) else "Staat stil"
 	var dest: Vector3 = u.destination
 	var d := Geo.flat_distance(u.pos, dest)
 	if u.loiter_radius_km > 0.0 and d <= u.loiter_radius_km + 2.0:

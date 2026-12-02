@@ -20,6 +20,19 @@ static func build(u: Unit) -> void:
 static func build_into(parent: Node3D, kind: Unit.Kind, team := 0, single := false) -> void:
 	var body := GREY if team == 0 else RED_GREY
 	match kind:
+		Unit.Kind.TANK:
+			# Leopard 2: romp 7,7 m, met kanon 9,7 m, 3,5 m breed, 1,5 m hoog; toren en loop erbovenop.
+			_part(parent, _box(0.0035, 0.0014, 0.0077), body, Vector3(0, 0.0007, -0.001))
+			_part(parent, _box(0.0026, 0.0008, 0.0040), body, Vector3(0, 0.0019, 0))
+			_part(parent, _cyl(0.00018, 0.0045), DARK, Vector3(0, 0.0021, 0.0040), Vector3(PI / 2, 0, 0))
+			_part(parent, _box(0.0038, 0.0009, 0.0079), DARK, Vector3(0, 0.0002, -0.001))  # rupsbanden
+		Unit.Kind.BOAT:
+			# Motortorpedoboot: 45 m lang, 6 m breed; lage romp, brug en mast.
+			_part(parent, _box(0.006, 0.0022, 0.045), body, Vector3(0, 0.0011, 0))
+			_part(parent, _box(0.004, 0.0018, 0.008), WHITE, Vector3(0, 0.0031, 0.006))
+			_part(parent, _cyl(0.0003, 0.008), DARK, Vector3(0, 0.0060, 0.004))
+			_part(parent, _box(0.0012, 0.0009, 0.004), DARK, Vector3(-0.002, 0.0022, -0.012))  # torpedobuizen
+			_part(parent, _box(0.0012, 0.0009, 0.004), DARK, Vector3(0.002, 0.0022, -0.012))
 		Unit.Kind.SHIP:
 			_part(parent, _box(0.018, 0.012, 0.145), GREY, Vector3(0, 0.006, 0))
 			_part(parent, _box(0.013, 0.016, 0.045), WHITE, Vector3(0, 0.02, 0.012))

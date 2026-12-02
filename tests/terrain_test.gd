@@ -63,6 +63,20 @@ func _ready() -> void:
 	_ok(UnitFactory.tank("Tank 2", leeuwarden).weapon_range_km == 4.0 and UnitFactory.boat("MTB 2", zee).weapon_range_km == 10.0,
 		"wapens tegen grond- en zeedoelen met eigen bereik (4 en 10 km)")
 
+	# De tab Status mag niet leeg zijn, en er moet een model zijn (ook al is het een blok op maat).
+	_ok(tank.status_text().length() > 20 and "op land" in tank.status_text(),
+		"de Status-tab van de tank is gevuld (%s)" % tank.status_text())
+	_ok(boot.status_text().length() > 20 and "op water" in boot.status_text(),
+		"de Status-tab van de boot is gevuld (%s)" % boot.status_text())
+	var tank_holder := Node3D.new()
+	UnitModels.build_into(tank_holder, Unit.Kind.TANK, 0, true)
+	_ok(tank_holder.get_child_count() >= 3, "de tank heeft een model (%d delen)" % tank_holder.get_child_count())
+	var boat_holder := Node3D.new()
+	UnitModels.build_into(boat_holder, Unit.Kind.BOAT, 0, true)
+	_ok(boat_holder.get_child_count() >= 3, "de boot heeft een model (%d delen)" % boat_holder.get_child_count())
+	tank_holder.free()
+	boat_holder.free()
+
 	print("--- terraintest: %d checks, %d failures ---" % [checks, fails])
 	print("TERRAINTEST: %s" % ("OK" if fails == 0 else "FAILED"))
 	get_tree().quit(0 if fails == 0 else 1)
