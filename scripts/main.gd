@@ -49,11 +49,16 @@ func _ready() -> void:
 	hud.red_ai = red_ai
 	hud.main = self
 	add_child(hud)
-	# De radarkegel van een geselecteerde jager, als 2D-overlay in de HUD-laag: dat tekent altijd,
-	# ook waar een plat vlak op zee-niveau wegvalt.
+	# De radarkegel van een geselecteerde jager, als 2D-overlay op een eigen laag ONDER de HUD: hij
+	# tekent boven de 3D-wereld, maar het infopaneel en de teksten blijven leesbaar. (In 3D viel een
+	# plat vlak op zee-niveau in deze renderer weg.)
+	var cone_layer := CanvasLayer.new()
+	cone_layer.name = "RadarConeLayer"
+	cone_layer.layer = maxi(0, hud.layer - 1)
+	add_child(cone_layer)
 	_cone_overlay = Control.new()
 	_cone_overlay.set_script(load("res://scripts/view/radar_cone_overlay.gd"))
-	hud.add_child(_cone_overlay)
+	cone_layer.add_child(_cone_overlay)
 	_cone_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_cone_overlay.set("camera", camera)
 	_cone_overlay.set("units_source", func() -> Array: return selection)
