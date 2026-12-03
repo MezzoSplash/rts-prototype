@@ -26,7 +26,9 @@ const SELECT_COLOR := Color(1.0, 0.95, 0.55)
 const GOOD_COLOR := Color(0.6, 1.0, 0.65)
 const WARN_COLOR := Color(1.0, 0.6, 0.2)
 const RED_MISSILE_COLOR := Color(1.0, 0.45, 0.35)
-const MIN_MODEL_PX := 28.0   ## een model mag op het beeld nooit kleiner dan dit
+const MIN_MODEL_PX := 44.0   ## een model mag op het beeld nooit kleiner dan dit
+const MODEL_VIEW_KM := 5.0   ## onder deze camerahoogte toont elke eenheid haar model in plaats van het icoon
+const SINGLE_JET_KM := 0.019 ## één toestel van een koppel: de minimale grootte geldt per toestel
 const RETURN_FIRE_S := 600.0   ## zo lang na een treffer vuurt een eenheid met "alleen terugvuren" nog terug
 const LOW_TARGET_M := 30.0     ## kruisraketten vliegen op ~30 m
 const HIGH_TARGET_M := 9000.0  ## vliegtuigen op ~9 km
@@ -891,14 +893,19 @@ func _screen_px(km: float, dist: float, cam: Camera3D) -> float:
 	return km / dist * screen_h / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
 
 
+## Toont deze eenheid haar model of het icoon? Dat hangt aan de zoom, niet aan de ware grootte:
+## een tank van 8 m haalt de drempel nooit, en dan zag je nooit een model.
+static func lod_shows_model(cam_distance_km: float) -> bool:
+	return cam_distance_km <= MODEL_VIEW_KM
+
+
 func _update_lod(cam: Camera3D) -> void:
 	var dist := maxf(cam.global_position.distance_to(global_position), 0.00001)
-	var px := _screen_px(model_size_km, dist, cam)
-	var icon_px := _screen_px(_icon_px * 140.0, dist, cam)
-	# Verder weg dan de drempel: alleen het icoon. Dichterbij: het model, op minimaal MIN_MODEL_PX,
-	# en het icoon verdwijnt zodra het groter zou zijn dan het ware model op het beeld.
-	var close := icon_px >= MIN_MODEL_PX
-	model.visible = _q >= 2 and (close or px >= MIN_MODEL_PX)
+	# De minimale grootte geldt per toestel: een koppel is vier jagers die los van elkaar hangen.
+	var size_km := SINGLE_JET_KM if kind == Kind.FIGHTER else model_size_km
+	var px := _screen_px(size_km, dist, cam)
+	var close := lod_shows_model(dist)
+	model.visible = _q >= 2 and close
 	icon.visible = not model.visible
 	if model.visible and px < MIN_MODEL_PX:
 		model.scale = Vector3.ONE * (MIN_MODEL_PX / px)  # alleen het beeld vergroot, niet de simulatie
