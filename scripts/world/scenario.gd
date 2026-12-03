@@ -32,6 +32,9 @@ static func spawn_blue() -> void:
 	targets.append(rotterdam)
 
 	Sim.add_unit(UnitFactory.ewr("EWR Friesland", Geo.to_map(53.300, 5.600)))
+	# Eén eigen tank naast de EWR: de radar is het eerste doel van rood over land, en zonder
+	# verdediging was één granaat genoeg. Hij blijft staan en vecht als de rode tanks in bereik komen.
+	Sim.add_unit(UnitFactory.tank("Tank Friesland", Land.find_spot(Geo.to_map(53.300, 5.600), true, 2.0, 8.0)))
 	Sim.add_unit(UnitFactory.sam("SAM Den Helder", Geo.to_map(52.900, 4.760)))
 	Sim.add_unit(UnitFactory.sam("SAM Rotterdam", Geo.to_map(51.930, 4.200)))
 	Sim.add_unit(UnitFactory.frigate("Fregat Noord", Geo.to_map(53.750, 4.350), den_helder))
