@@ -25,6 +25,7 @@ const SELECT_COLOR := Color(1.0, 0.95, 0.55)
 const GOOD_COLOR := Color(0.6, 1.0, 0.65)
 const WARN_COLOR := Color(1.0, 0.6, 0.2)
 const RED_MISSILE_COLOR := Color(1.0, 0.45, 0.35)
+const RETURN_FIRE_S := 600.0   ## zo lang na een treffer vuurt een eenheid met "alleen terugvuren" nog terug
 const LOW_TARGET_M := 30.0     ## kruisraketten vliegen op ~30 m
 const HIGH_TARGET_M := 9000.0  ## vliegtuigen op ~9 km
 
@@ -50,6 +51,11 @@ var fire_interval_s := 0.0                ## seconden speltijd tussen twee schot
 var fire_left_s := 0.0                    ## hoeveel daarvan er nog op de teller staat
 var weapon_damage := 1                    ## punten schade per treffer (zie CLAUDE.md)
 var direct_fire := false                  ## kanon of torpedo's in plaats van raketten
+# Staande orders (zie het ontwerpdocument): vuren vrij / alleen terugvuren / niet vuren, en de radar
+# altijd aan, altijd uit of alleen aan als er contact in de buurt is.
+var fire_mode := 0                        ## 0 = vrij, 1 = alleen terugvuren, 2 = niet vuren
+var radar_mode := 0                       ## 0 = altijd aan, 1 = altijd uit, 2 = alleen bij contact
+var last_hit_time := -1e9                 ## wanneer hijzelf het laatst geraakt werd (speltijd)
 var ammo_unlimited := false               ## een basis verdedigt zich zonder munitieteller
 var ammo_noun := "raketten"               ## wat er in het wapenmagazijn ligt, voor het paneel
 var model_note := ""                      ## basis: "haven" of "vliegbasis", voor de regel onder het plaatje
@@ -265,6 +271,7 @@ func sim_tick(dt: float) -> void:
 	if kind == Kind.BASE:
 		Production.tick(self, dt)
 		return
+	_apply_radar_order()
 	if parked_at != null:
 		_tick_parked(dt)
 		return
@@ -357,6 +364,7 @@ func take_damage(points: int, bron: String) -> void:
 	if not alive:
 		return
 	health -= points
+	last_hit_time = Sim.game_time
 	if health > 0:
 		if team == Sim.BLUE:
 			Sim.say("%s: getroffen door %s, staat %d/%d" % [display_name, bron, health, max_health], WARN_COLOR)
@@ -578,6 +586,10 @@ func sim_engage(dt: float) -> void:
 		priority_target = null
 	if weapon_range_km <= 0.0 or ammo <= 0:
 		return
+	if fire_mode == 2:
+		return
+	if fire_mode == 1 and Sim.game_time - last_hit_time > RETURN_FIRE_S and not _shot_at_recently():
+		return
 	if parked_at != null and is_aircraft():
 		return  # op de grond schiet een vliegtuig niet
 	var still: Array[Unit] = []
@@ -645,12 +657,24 @@ func _launch_at(t: Unit) -> void:
 		Sim.say("%s vuurt een raket af op %s" % [display_name, t.display_name], WARN_COLOR)
 
 
+## Werd deze eenheid de laatste minuten beschoten? Rode raketten die onderweg zijn tellen ook.
+func _shot_at_recently() -> bool:
+	for m in _my_interceptors:
+		if is_instance_valid(m):
+			return true
+	return Sim.engaged.get(self, 0) > 0
+
+
 ## Vechten op land en op zee: geen raketten maar een kanon of torpedo's. Elke beurt één schot,
 ## met de trefkans van de schutter; de schade per wapen staat in CLAUDE.md.
 func _direct_engage(dt: float) -> void:
 	fire_left_s = maxf(0.0, fire_left_s - dt)
 	if fire_left_s > 0.0 or (ammo <= 0 and not ammo_unlimited) or weapon_range_km <= 0.0:
 		return
+	if fire_mode == 2:
+		return  # niet vuren
+	if fire_mode == 1 and Sim.game_time - last_hit_time > RETURN_FIRE_S:
+		return  # alleen terugvuren, en er is niets op hem geschoten
 	var best: Unit = null
 	var best_d := weapon_range_km
 	for t in Sim.units:
@@ -870,6 +894,25 @@ func _update_label(zoomed_out: bool) -> void:
 	label.text = t
 	label.modulate = SELECT_COLOR if selected else Color(0.92, 0.95, 1.0)
 	label.offset = Vector2(0, 40) if parked_at != null else Vector2(0, -44)  # op de basis onder het symbool
+
+
+## De radar volgt de staande order: altijd aan, altijd uit, of alleen aan bij contact in de buurt.
+func _apply_radar_order() -> void:
+	if radar_range_km <= 0.0:
+		return
+	match radar_mode:
+		1:
+			emitting = false
+		2:
+			var near := false
+			for t in Sim.units:
+				if t.alive and t.team != team and (t.is_aircraft() or t.is_air_threat()):
+					if t.pos.distance_to(pos) <= radar_range_km:
+						near = true
+						break
+			emitting = near
+		_:
+			emitting = true
 
 
 func _update_rings() -> void:
