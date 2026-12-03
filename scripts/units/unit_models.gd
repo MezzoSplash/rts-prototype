@@ -44,6 +44,13 @@ static func build_into(parent: Node3D, kind: Unit.Kind, team := 0, single := fal
 				# vier plekken in formatie, 160 m uit elkaar; de eenheid laat er zoveel zien als ze toestellen heeft
 				for at in [Vector3(-0.08, 0, -0.04), Vector3(0.08, 0, 0.04), Vector3(-0.24, 0, 0.12), Vector3(0.24, 0, 0.2)]:
 					_jet(parent, at, body)
+		Unit.Kind.BOMBER:
+			# Tu-22M3: 42 m romp, pijlvleugels, twee motoren achterop.
+			_part(parent, _box(0.006, 0.006, 0.042), body, Vector3.ZERO)
+			_part(parent, _box(0.026, 0.001, 0.012), body, Vector3(0, 0, 0.002))
+			_part(parent, _box(0.008, 0.004, 0.008), body, Vector3(0, 0.001, 0.012))
+			_part(parent, _cyl(0.0015, 0.008), DARK, Vector3(0.004, 0.002, -0.006), Vector3(PI / 2, 0, 0))
+			_part(parent, _cyl(0.0015, 0.008), DARK, Vector3(-0.004, 0.002, -0.006), Vector3(PI / 2, 0, 0))
 		Unit.Kind.AWACS:
 			_part(parent, _box(0.0045, 0.0045, 0.046), WHITE, Vector3.ZERO)
 			_part(parent, _box(0.044, 0.001, 0.008), WHITE, Vector3(0, 0, 0.002))

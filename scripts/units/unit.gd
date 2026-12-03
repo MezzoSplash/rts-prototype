@@ -3,7 +3,7 @@ extends Node3D
 ## Eén eenheid. De simulatie gebruikt alleen de getallen hieronder en pos/prev_pos;
 ## _process tekent het model (op ware grootte), het symbool, de naam en de radarringen.
 
-enum Kind { EWR, SAM, SHIP, FIGHTER, AWACS, BASE, CRUISE_MISSILE, ARM, INTERCEPTOR, TANK, BOAT }
+enum Kind { EWR, SAM, SHIP, FIGHTER, AWACS, BASE, CRUISE_MISSILE, ARM, INTERCEPTOR, TANK, BOAT, BOMBER }
 
 const KIND_NAMES := {
 	Kind.EWR: "Vroegtijdige-waarschuwingsradar (EWR)",
@@ -11,6 +11,7 @@ const KIND_NAMES := {
 	Kind.SHIP: "Luchtverdedigingsfregat",
 	Kind.TANK: "Gevechtstank",
 	Kind.BOAT: "Motortorpedoboot",
+	Kind.BOMBER: "Bommenwerper",
 	Kind.FIGHTER: "Jagers (koppel van twee)",
 	Kind.AWACS: "Vliegende radar (AWACS)",
 	Kind.BASE: "Basis (doelwit)",
@@ -182,7 +183,7 @@ func is_air_threat() -> bool:
 
 
 func is_aircraft() -> bool:
-	return kind == Kind.FIGHTER or kind == Kind.AWACS
+	return kind == Kind.FIGHTER or kind == Kind.AWACS or kind == Kind.BOMBER
 
 
 ## Waar deze eenheid op kan schieten: raketten en vliegtuigen in de lucht (niet op de grond).
@@ -366,6 +367,10 @@ func take_damage(points: int, bron: String) -> void:
 		return
 	health -= points
 	last_hit_time = Sim.game_time
+	if kind == Kind.EWR:
+		Sim.ewr_hits += 1
+	elif kind == Kind.AWACS:
+		Sim.awacs_hits += 1
 	if health > 0:
 		if team == Sim.BLUE:
 			Sim.say("%s: getroffen door %s, staat %d/%d" % [display_name, bron, health, max_health], WARN_COLOR)
@@ -734,6 +739,10 @@ func take_hit(cause: String) -> void:
 	if not alive:
 		return
 	var before := health
+	if kind == Kind.EWR:
+		Sim.ewr_hits += 1
+	elif kind == Kind.AWACS:
+		Sim.awacs_hits += 1
 	health -= 1
 	Sim.effect.emit(pos, RED_COLOR if team == Sim.BLUE else Color.WHITE)
 	if health <= 0:
