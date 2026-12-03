@@ -40,6 +40,7 @@ func _on_tick() -> void:
 		(item[1] as Callable).call()
 	_steer_fighters()
 	_steer_ground()
+	_steer_bombers()
 
 
 ## Rode tanks en boten rijden en varen op het dichtstbijzijnde blauwe doel van hun eigen soort,
@@ -66,6 +67,53 @@ func _steer_ground() -> void:
 		u.order_move(best.pos)
 
 
+## Bommenwerpers: ze vliegen op het doel af tot ze binnen 400 km zijn, lanceren daar hun raketten
+## (één per twee minuten speltijd) en gaan met lege rekken terug naar het noorden.
+var bombers_sent := 0
+
+func _launch_bomber() -> void:
+	bombers_sent += 1
+	var p := _launch_point(10.0)
+	Sim.add_unit(UnitFactory.red_bomber("Bommenwerper %d" % bombers_sent, p))
+	Sim.say("Rode bommenwerper %d onderweg" % bombers_sent, Color(1.0, 0.8, 0.4))
+
+
+func _steer_bombers() -> void:
+	for b in Sim.units:
+		if not b.alive or b.kind != Unit.Kind.BOMBER:
+			continue
+		var target := _pick_base_target()
+		if target == null:
+			continue
+		if b.ammo <= 0:
+			b.destination = Geo.to_map(57.0, 4.0, b.cruise_alt_km)
+			continue
+		var d := Geo.flat_distance(b.pos, target.pos)
+		if d > b.weapon_range_km:
+			b.destination = Vector3(target.pos.x, b.cruise_alt_km, target.pos.z)
+			continue
+		b.destination = null
+		if Sim.game_time - float(_bomber_fire.get(b, -1e9)) < 120.0:
+			continue
+		_bomber_fire[b] = Sim.game_time
+		b.ammo -= 1
+		var from := b.pos
+		var mid := from.lerp(target.pos, Sim.rng.randf_range(0.4, 0.6))
+		mid.y = 0.03
+		Sim.add_unit(UnitFactory.cruise_missile(from, [mid] as Array[Vector3], target))
+		Sim.say("%s lanceert een raket op %s" % [b.display_name, target.display_name], Color(1.0, 0.8, 0.4))
+
+
+func _pick_base_target() -> Unit:
+	var alive: Array[Unit] = []
+	for u in Scenario.targets:
+		if is_instance_valid(u) and u.alive:
+			alive.append(u)
+	if alive.is_empty():
+		return null
+	return alive[Sim.rng.randi() % alive.size()]
+
+
 func _plan_wave() -> void:
 	wave += 1
 	var cruise := mini(2 + 2 * wave, 20)
@@ -81,6 +129,10 @@ func _plan_wave() -> void:
 	for i in pairs:
 		# jagers gaan voorop: eerst de AWACS weg, dan zien de verdedigers de kruisraketten pas laat
 		_queue.append([Sim.game_time + i * 90.0, _launch_fighters])
+	# Bommenwerpers: vanaf golf 2, en elke golf hooguit twee, met vier raketten per toestel.
+	var bombers := clampi(wave - 1, 0, 2)
+	for i in bombers:
+		_queue.append([Sim.game_time + 240.0 + i * 300.0, _launch_bomber])
 	_queue.sort_custom(func(a, b): return a[0] < b[0])
 	Sim.say("Golf %d is gelanceerd" % wave, Color(1.0, 0.75, 0.4))
 
@@ -160,6 +212,7 @@ func _steer_fighters() -> void:
 ## doorvliegen op een doel. Per toestel hooguit eens per drie minuten, anders blijft hij heen en weer
 ## schommelen.
 var _evaded_at := {}
+var _bomber_fire := {}   ## { bommenwerper: speltijd van het laatste schot }
 
 func _evade_sam(f: Unit) -> bool:
 	var peak := f.rwr_peak()

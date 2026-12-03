@@ -171,6 +171,29 @@ static func red_boat(name: String, at: Vector3) -> Unit:
 	return u
 
 
+## Een rode bommenwerper (Tu-22M3-klasse): 900 km/u kruissnelheid, vier zware raketten, lanceert op
+## 400 km van het doel en gaat daarna terug. Openbare cijfers: Tu-22M3 draagt 6 Kh-22's, vliegt
+## maximaal 2.300 km/u maar op kruissnelheid rond 900.
+static func red_bomber(name: String, at: Vector3) -> Unit:
+	var u := _make(Unit.new(), Unit.Kind.BOMBER, Sim.RED, name, Vector3(at.x, 10.0, at.z))
+	u.cruise_alt_km = 10.0
+	u.speed_kmh = 900.0
+	u.movable = true
+	u.height_m = 10.0
+	u.model_size_km = 0.042     # 42 m romp
+	u.detect_factor = 1.5       # groot toestel: radars zien hem verder
+	u.weapon_name = "Zware antischipraketten"
+	u.weapon_range_km = 400.0
+	u.ammo = 4
+	u.max_ammo = 4
+	u.channels = 1
+	u.pk = 0.6
+	u.health = 1                # één treffer en hij is weg
+	u.max_health = 1
+	u.rwr_range_km = 300.0
+	return u
+
+
 static func fighters(name: String, at: Vector3, home_base: Unit, jets := 2, loadout := "middel") -> Unit:
 	var u := _make(Unit.new(), Unit.Kind.FIGHTER, Sim.BLUE, name, Vector3(at.x, 8.0, at.z))
 	u.cruise_alt_km = 8.0
