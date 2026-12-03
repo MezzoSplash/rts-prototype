@@ -19,6 +19,9 @@ var game_time := 0.0             ## seconden speltijd sinds de start
 var alpha := 0.0                 ## 0..1 tussen de laatste twee stappen
 var running := true
 var hovered_id := 0
+var evades := 0                          ## hoe vaak een rode jager voor een bekende SAM uitweek
+var ambush_hits := 0                     ## hoe vaak een zwijgende SAM een nietsvermoedend toestel raakte
+var ambush_tries := 0                    ## hoe vaak zo'n hinderlaag werd afgevuurd
 var ground_hits := {}                    ## { Unit.Kind: aantal treffers } van de grondoorlog
 var ground_losses: Array[String] = []    ## wie er door kanon- of torpedovuur verloren ging              ## instance-id van de eenheid onder de muis, 0 als er geen is
 var world: Node3D

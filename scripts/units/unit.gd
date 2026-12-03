@@ -55,7 +55,8 @@ var direct_fire := false                  ## kanon of torpedo's in plaats van ra
 # altijd aan, altijd uit of alleen aan als er contact in de buurt is.
 var fire_mode := 0                        ## 0 = vrij, 1 = alleen terugvuren, 2 = niet vuren
 var radar_mode := 0                       ## 0 = altijd aan, 1 = altijd uit, 2 = alleen bij contact
-var last_hit_time := -1e9                 ## wanneer hijzelf het laatst geraakt werd (speltijd)
+var last_hit_time := -1e9
+var from_ambush := false                  ## deze raket komt van een SAM die niet zond: hinderlaag                 ## wanneer hijzelf het laatst geraakt werd (speltijd)
 var ammo_unlimited := false               ## een basis verdedigt zich zonder munitieteller
 var ammo_noun := "raketten"               ## wat er in het wapenmagazijn ligt, voor het paneel
 var model_note := ""                      ## basis: "haven" of "vliegbasis", voor de regel onder het plaatje
@@ -647,7 +648,18 @@ func _target_score(t: Unit, d: float) -> float:
 
 func _launch_at(t: Unit) -> void:
 	ammo -= 1
+	# Een zwijgende SAM die schiet op een toestel dat hem niet hoorde: dat is de hinderlaag.
+	if kind == Kind.SAM and not emitting:
+		var warned := false
+		for a in t.rwr_alerts:
+			if a.get("emitter") == self:
+				warned = true
+				break
+		if not warned:
+			Sim.ambush_tries += 1
 	var m := UnitFactory.interceptor(self, t)
+	if kind == Kind.SAM and not emitting:
+		m.from_ambush = true
 	Sim.add_unit(m)
 	_my_interceptors.append(m)
 	Sim.engaged[t] = Sim.engaged.get(t, 0) + 1
@@ -898,6 +910,10 @@ func _update_label(zoomed_out: bool) -> void:
 
 ## De radar volgt de staande order: altijd aan, altijd uit, of alleen aan bij contact in de buurt.
 func _apply_radar_order() -> void:
+	# Eerst de order: een radar die uit moet, zendt nooit - ook niet als zijn bereik op nul staat.
+	if radar_mode == 1:
+		emitting = false
+		return
 	if radar_range_km <= 0.0:
 		return
 	match radar_mode:
