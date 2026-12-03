@@ -79,6 +79,8 @@ func _resolve_intercept() -> void:
 	var who := shooter.display_name if is_instance_valid(shooter) else "een onderschepper"
 	var blue_shot := team == Sim.BLUE
 	if Sim.rng.randf() < pk * target.hit_factor:
+		if from_ambush:
+			Sim.ambush_hits += 1
 		if target.is_aircraft():
 			target.take_hit(who)  # een koppel verliest één toestel per treffer
 		else:

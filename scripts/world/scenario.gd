@@ -40,6 +40,11 @@ static func spawn_blue() -> void:
 	Sim.add_unit(UnitFactory.tank("Tank Friesland 2", Land.find_spot(ewr_spot + Vector3(5.0, 0.0, 5.0), true, 1.0, 8.0)))
 	Sim.add_unit(UnitFactory.sam("SAM Den Helder", Geo.to_map(52.900, 4.760)))
 	Sim.add_unit(UnitFactory.sam("SAM Rotterdam", Geo.to_map(51.930, 4.200)))
+	# Een zwijgende SAM op de aanvluchtroute: hij krijgt zijn vuurleiding via de datalink van de EWR en
+	# de AWACS, maar zendt zelf niet - de jagers horen hem dus niet aankomen.
+	var hinderlaag := Sim.add_unit(UnitFactory.sam("SAM Hinderlaag", Land.find_spot(Geo.to_map(53.55, 4.90), true, 2.0, 10.0)))
+	hinderlaag.radar_mode = 1
+	hinderlaag.radar_range_km = 0.0
 	Sim.add_unit(UnitFactory.frigate("Fregat Noord", Geo.to_map(53.750, 4.350), den_helder))
 	Sim.add_unit(UnitFactory.awacs("AWACS", Geo.to_map(54.000, 5.300), leeuwarden))
 	Sim.add_unit(UnitFactory.fighters("Koppel 1", Geo.to_map(53.228, 5.760), leeuwarden))

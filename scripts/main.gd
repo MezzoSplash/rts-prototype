@@ -71,6 +71,8 @@ func _ready() -> void:
 		add_child(load("res://tests/afterburner_test.gd").new())
 	elif "--cruisetest" in args:
 		add_child(load("res://tests/cruise_test.gd").new())
+	elif "--ambushtest" in args:
+		add_child(load("res://tests/ambush_test.gd").new())
 	elif "--orderstest" in args:
 		add_child(load("res://tests/orders_test.gd").new())
 	elif "--fighttest" in args:
@@ -497,6 +499,8 @@ func _run_autotest() -> void:
 	var tank_hits: int = Sim.ground_hits.get(Unit.Kind.TANK, 0)
 	var boat_hits: int = Sim.ground_hits.get(Unit.Kind.BOAT, 0)
 	var base_hits: int = Sim.ground_hits.get(Unit.Kind.BASE, 0)
+	print("SAM en jagers: %d keer uitgeweken, %d hinderlaagschoten, %d daarvan raak" % [
+		Sim.evades, Sim.ambush_tries, Sim.ambush_hits])
 	print("grondoorlog: tanks %d treffers, boten %d, bases %d, %d verloren" % [
 		tank_hits, boat_hits, base_hits, Sim.ground_losses.size()])
 	if not Sim.ground_losses.is_empty():

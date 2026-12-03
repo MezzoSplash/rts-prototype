@@ -141,6 +141,8 @@ func _steer_fighters() -> void:
 		if f.ammo <= 0 or Sim.game_time >= _leave_time[f]:
 			_go_home(f)
 			continue
+		if _evade_sam(f):
+			continue
 		var target := _pick_target(f)
 		if target != null:
 			# naar het doel en er dan op 35 km omheen cirkelen: ruim binnen het wapenbereik van 80 km
@@ -152,6 +154,30 @@ func _steer_fighters() -> void:
 			f.destination = Geo.to_map(PATROL_LAT, PATROL_LON, f.cruise_alt_km)
 			f.loiter_radius_km = 40.0
 	_fighters = keep
+
+
+## Een SAM die de jager belicht (sterkte 2 of 3) is een reden om weg te draaien: uitwijken is beter dan
+## doorvliegen op een doel. Per toestel hooguit eens per drie minuten, anders blijft hij heen en weer
+## schommelen.
+var _evaded_at := {}
+
+func _evade_sam(f: Unit) -> bool:
+	var peak := f.rwr_peak()
+	if peak.is_empty() or int(peak["strength"]) < 2:
+		return false
+	if int(peak["kind"]) != Unit.Kind.SAM:
+		return false
+	if Sim.game_time - float(_evaded_at.get(f, -1e9)) < 180.0:
+		return false
+	_evaded_at[f] = Sim.game_time
+	var bearing := deg_to_rad(float(peak["bearing_deg"]))
+	var toward := Vector3(sin(bearing), 0.0, -cos(bearing))
+	f.destination = f.pos - toward * 150.0
+	f.loiter_radius_km = 0.0
+	Sim.evades += 1
+	Sim.say("%s wijkt uit voor een SAM (peiling %d°)" % [f.display_name, int(peak["bearing_deg"])],
+		Color(1.0, 0.8, 0.5))
+	return true
 
 
 ## De radarwaarschuwing geeft geen positie, maar wel een peiling: daar vliegen we op af tot de eigen
