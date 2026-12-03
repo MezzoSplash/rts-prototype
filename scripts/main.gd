@@ -71,6 +71,8 @@ func _ready() -> void:
 		add_child(load("res://tests/afterburner_test.gd").new())
 	elif "--cruisetest" in args:
 		add_child(load("res://tests/cruise_test.gd").new())
+	elif "--orderstest" in args:
+		add_child(load("res://tests/orders_test.gd").new())
 	elif "--fighttest" in args:
 		add_child(load("res://tests/fight_test.gd").new())
 	elif "--terraintest" in args:
@@ -190,6 +192,21 @@ func _input(event: InputEvent) -> void:
 # ------------------------------------------------------------------ selectie
 
 ## Nieuwe selectie. De eerste (of primary) staat in het infopaneel.
+## Staande order voor vuur (0 vrij, 1 alleen terugvuren, 2 niet vuren) op de hele selectie.
+func set_fire_mode(mode: int) -> void:
+	for u in selection:
+		if u.team == Sim.BLUE and u.alive:
+			u.fire_mode = clampi(mode, 0, 2)
+
+
+## Staande order voor de radar (0 altijd aan, 1 altijd uit, 2 alleen bij contact) op de hele selectie.
+func set_radar_mode(mode: int) -> void:
+	for u in selection:
+		if u.team == Sim.BLUE and u.alive and u.radar_range_km > 0.0:
+			u.radar_mode = clampi(mode, 0, 2)
+			u._apply_radar_order()
+
+
 func _set_selection(list: Array, primary: Unit = null) -> void:
 	for u in selection:
 		if is_instance_valid(u):
@@ -331,6 +348,8 @@ func _toggle_afterburner() -> void:
 
 
 func _toggle_radar() -> void:
+	# R is de snelle schakelaar: aan of uit. De derde stand ("alleen bij contact") kies je in de balk.
+	# Alleen eenheden met een radar doen mee; anders bepaalt een tank zonder radar de stand.
 	var radars: Array[Unit] = []
 	for u in _own_selection():
 		if u.radar_range_km > 0.0:
@@ -338,13 +357,15 @@ func _toggle_radar() -> void:
 	if radars.is_empty():
 		return
 	var lead: Unit = selected if selected in radars else radars[0]
-	var on := not lead.emitting
+	var mode := 1 if lead.radar_mode == 0 else 0
 	for u in radars:
-		u.emitting = on
-	if radars.size() == 1:
-		Sim.say("%s: radar %s" % [lead.display_name, "aan" if on else "uit"])
+		u.radar_mode = mode
+		u._apply_radar_order()
+	var what: String = ["aan", "uit", "alleen bij contact"][mode]
+	if selection.size() == 1:
+		Sim.say("%s: radar %s" % [lead.display_name, what])
 	else:
-		Sim.say("%d radars %s" % [radars.size(), "aan" if on else "uit"])
+		Sim.say("%d radars: %s" % [selection.size(), what])
 
 
 ## Rechterklik. Op een vijandelijk contact: dat wordt het doel (jagers vliegen erop af).

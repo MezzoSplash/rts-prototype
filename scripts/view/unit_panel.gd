@@ -5,7 +5,9 @@ extends PanelContainer
 ## koppels splitsen of samenvoegen en een doel kiezen.
 ## Bij een vijandelijk contact staat er alleen wat je sensoren weten.
 
-const WIDTH := 372.0
+const WIDTH := 372
+const FIRE_NAMES := ["Vuren: vrij", "Vuren: terug", "Vuren: vast"]
+const RADAR_NAMES := ["Radar: aan", "Radar: uit", "Radar: contact"]
 const HEAD_COLOR := "#86aee0"
 const DIM_COLOR := "#9aa7b4"
 const WARN_HTML := "#ffb26a"
@@ -410,9 +412,14 @@ func _fill_bar(u: Unit, own: bool) -> void:
 		c.queue_free()
 	if not own or u.kind == Unit.Kind.BASE:
 		return
+	# Staande orders: één knop per soort, die door de standen heen fietst (geldt voor de hele selectie).
+	_bar_button(FIRE_NAMES[u.fire_mode],
+		"Vuren: vrij schiet op alles wat in bereik komt, terug alleen als hij beschoten wordt, vast niet. Klik voor de volgende stand.",
+		func(): main.set_fire_mode((u.fire_mode + 1) % 3))
 	if u.radar_range_km > 0.0:
-		_bar_button("Radar (R)", "Aan: hij ziet meer, maar de vijand ziet hem ook. Uit: blind maar onzichtbaar.",
-			func(): u.emitting = not u.emitting)
+		_bar_button(RADAR_NAMES[u.radar_mode],
+			"Radar: aan ziet veel maar verraadt hem, uit is blind maar onzichtbaar, contact zendt alleen als er vliegtuigen in de buurt zijn. Klik voor de volgende stand.",
+			func(): main.set_radar_mode((u.radar_mode + 1) % 3))
 	if u.kind == Unit.Kind.FIGHTER:
 		_bar_button("Naverbrander (B)", "Sneller, maar vier keer zoveel brandstof en vijandelijke radars zien je verder.",
 			func(): _toggle_ab(u))
