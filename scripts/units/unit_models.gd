@@ -34,9 +34,14 @@ static func build_into(parent: Node3D, kind: Unit.Kind, team := 0, single := fal
 			_part(parent, _box(0.0012, 0.0009, 0.004), DARK, Vector3(-0.002, 0.0022, -0.012))  # torpedobuizen
 			_part(parent, _box(0.0012, 0.0009, 0.004), DARK, Vector3(0.002, 0.0022, -0.012))
 		Unit.Kind.SHIP:
-			_part(parent, _box(0.018, 0.012, 0.145), GREY, Vector3(0, 0.006, 0))
-			_part(parent, _box(0.013, 0.016, 0.045), WHITE, Vector3(0, 0.02, 0.012))
-			_part(parent, _cyl(0.0012, 0.022), DARK, Vector3(0, 0.038, 0.01))
+			# Fregat van 145 m: scherpe romp, dek, brug met mast, kanon voorop, helidek achter.
+			_part(parent, _box(0.016, 0.009, 0.130), body, Vector3(0, 0.0045, 0))
+			_part(parent, _cyl(0.008, 0.020), body, Vector3(0, 0.005, 0.072), Vector3(PI / 2, 0, 0))
+			_part(parent, _box(0.013, 0.002, 0.120), GREY, Vector3(0, 0.010, 0))
+			_part(parent, _box(0.011, 0.012, 0.030), WHITE, Vector3(0, 0.017, 0.012))
+			_part(parent, _cyl(0.0010, 0.020), DARK, Vector3(0, 0.032, 0.014))
+			_part(parent, _cyl(0.0012, 0.012), DARK, Vector3(0, 0.016, 0.042), Vector3(PI / 2, 0, 0))
+			_part(parent, _box(0.008, 0.0006, 0.016), DARK, Vector3(0, 0.0105, -0.052))
 		Unit.Kind.FIGHTER:
 			if single:
 				_jet(parent, Vector3.ZERO, body)
@@ -80,9 +85,12 @@ static func build_into(parent: Node3D, kind: Unit.Kind, team := 0, single := fal
 
 ## Eén jet: romp, vleugels en staart (3 delen, in die volgorde).
 static func _jet(parent: Node3D, at: Vector3, color: Color) -> void:
-	_part(parent, _box(0.0025, 0.0025, 0.019), color, at)
-	_part(parent, _box(0.013, 0.0006, 0.006), color, at + Vector3(0, 0, 0.002))
-	_part(parent, _box(0.0006, 0.004, 0.004), color, at + Vector3(0, 0.002, 0.008))
+	# Straaljager van ~19 m: ronde romp met een puntige neus, pijlvleugels, staartvlak en kielvlak.
+	_part(parent, _cyl(0.0012, 0.015), color, at, Vector3(PI / 2, 0, 0))
+	_part(parent, _cyl(0.0012, 0.005), color, at + Vector3(0, 0, 0.010), Vector3(PI / 2, 0, 0))
+	_part(parent, _box(0.013, 0.0006, 0.005), color, at + Vector3(0, 0, 0.001))
+	_part(parent, _box(0.006, 0.0005, 0.003), color, at + Vector3(0, 0, -0.008))
+	_part(parent, _box(0.0006, 0.004, 0.0035), color, at + Vector3(0, 0.002, -0.007))
 
 
 static func _part(parent: Node3D, mesh: Mesh, color: Color, offset := Vector3.ZERO, rot := Vector3.ZERO) -> void:

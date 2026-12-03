@@ -165,3 +165,11 @@ Neem bij het exporteren `*.json` op onder Resources > Filters to export non-reso
 - iets unieks vinden
 
 Kaartdata: Natural Earth, publiek domein.
+
+## Modellen
+
+Alle 3D-modellen in dit project zijn met de hand in code gebouwd (`scripts/units/unit_models.gd`):
+primitieven op ware schaal, geen externe bestanden. Ze zijn dus eigen werk en er rusten geen
+licentievoorwaarden van derden op. Komen er later modellen bij van bijvoorbeeld Kenney (CC0), dan
+staat de bron en de licentie hieronder per bestand vermeld; modellen met onduidelijke rechten komen
+er niet in.

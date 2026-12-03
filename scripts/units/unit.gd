@@ -762,6 +762,8 @@ func destroy(cause: String, text := "") -> void:
 		return
 	alive = false
 	Sim.effect.emit(pos, RED_COLOR if team == Sim.BLUE else Color.WHITE)
+	if kind == Kind.BOMBER and team == Sim.RED:
+		Sim.bombers_down += 1
 	if kind == Kind.INTERCEPTOR:
 		return
 	if kind == Kind.BASE:
@@ -828,6 +830,8 @@ func _is_missile() -> bool:
 
 
 func _icon_texture(q: int) -> Texture2D:
+	if kind == Kind.BOMBER and team == Sim.RED:
+		Sim.bombers_down += 1
 	if kind == Kind.INTERCEPTOR:
 		return Icons.get_texture("dot", Color(1, 1, 1) if team == Sim.BLUE else RED_MISSILE_COLOR)
 	if team == Sim.BLUE:

@@ -19,6 +19,7 @@ var game_time := 0.0             ## seconden speltijd sinds de start
 var alpha := 0.0                 ## 0..1 tussen de laatste twee stappen
 var running := true
 var hovered_id := 0
+var bombers_down := 0                    ## hoeveel rode bommenwerpers er zijn neergeschoten
 var ewr_hits := 0                        ## hoe vaak de EWR geraakt werd
 var awacs_hits := 0                      ## hoe vaak de AWACS geraakt werd
 var evades := 0                          ## hoe vaak een rode jager voor een bekende SAM uitweek
