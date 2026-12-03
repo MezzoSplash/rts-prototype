@@ -43,6 +43,10 @@ func _ready() -> void:
 
 	# De minimale beeldgrootte: zonder die drempel ziet de speler de modellen op ware schaal nooit.
 	_ok(Unit.MIN_MODEL_PX == 28.0, "de minimale beeldgrootte van een model is 28 px")
+	_ok(Unit.lod_shows_model(4.0), "onder de drempel (4 km) toont de eenheid haar model")
+	_ok(Unit.lod_shows_model(Unit.MODEL_VIEW_KM), "op de drempel zelf ook")
+	_ok(not Unit.lod_shows_model(6.0), "boven de drempel (6 km) blijft het icoon")
+	_ok(not Unit.lod_shows_model(400.0), "en op strategische afstand zeker")
 
 	print("--- modelstest: %d checks, %d failures ---" % [checks, fails])
 	print("MODELSTEST: %s" % ("OK" if fails == 0 else "FAILED"))
