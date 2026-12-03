@@ -26,6 +26,7 @@ const SELECT_COLOR := Color(1.0, 0.95, 0.55)
 const GOOD_COLOR := Color(0.6, 1.0, 0.65)
 const WARN_COLOR := Color(1.0, 0.6, 0.2)
 const RED_MISSILE_COLOR := Color(1.0, 0.45, 0.35)
+const MIN_MODEL_PX := 28.0   ## een model mag op het beeld nooit kleiner dan dit
 const RETURN_FIRE_S := 600.0   ## zo lang na een treffer vuurt een eenheid met "alleen terugvuren" nog terug
 const LOW_TARGET_M := 30.0     ## kruisraketten vliegen op ~30 m
 const HIGH_TARGET_M := 9000.0  ## vliegtuigen op ~9 km
@@ -883,12 +884,31 @@ func _face_motion() -> void:
 	basis = Basis.looking_at(d, up)
 
 
+## Hoe groot is iets op het beeld? Ware afstanden en bereiken blijven wat ze zijn; alleen de tekening
+## van een model mag nooit kleiner worden dan een drempel, zodat de speler de modellen ook écht ziet.
+func _screen_px(km: float, dist: float, cam: Camera3D) -> float:
+	var screen_h := get_viewport().get_visible_rect().size.y
+	return km / dist * screen_h / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+
+
 func _update_lod(cam: Camera3D) -> void:
 	var dist := maxf(cam.global_position.distance_to(global_position), 0.00001)
-	var screen_h := get_viewport().get_visible_rect().size.y
-	var px := model_size_km / dist * screen_h / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
-	model.visible = px > 3.0 and _q >= 2
-	icon.visible = px < 28.0
+	var px := _screen_px(model_size_km, dist, cam)
+	var icon_px := _screen_px(_icon_px * 140.0, dist, cam)
+	# Verder weg dan de drempel: alleen het icoon. Dichterbij: het model, op minimaal MIN_MODEL_PX,
+	# en het icoon verdwijnt zodra het groter zou zijn dan het ware model op het beeld.
+	var close := icon_px >= MIN_MODEL_PX
+	model.visible = _q >= 2 and (close or px >= MIN_MODEL_PX)
+	icon.visible = not model.visible
+	if model.visible and px < MIN_MODEL_PX:
+		model.scale = Vector3.ONE * (MIN_MODEL_PX / px)  # alleen het beeld vergroot, niet de simulatie
+	else:
+		model.scale = Vector3.ONE
+
+
+## Waar het label van deze grondeenheid hangt: de helft boven, de helft onder het symbool.
+func u_label_below() -> bool:
+	return int(absf(pos.x * 100.0 + pos.z * 37.0)) % 2 == 0
 
 
 func _update_label(zoomed_out: bool) -> void:
@@ -918,7 +938,14 @@ func _update_label(zoomed_out: bool) -> void:
 		t += " · %s · %d km/u" % [alt_text(), int(move_speed_kmh())]
 	label.text = t
 	label.modulate = SELECT_COLOR if selected else Color(0.92, 0.95, 1.0)
-	label.offset = Vector2(0, 40) if parked_at != null else Vector2(0, -44)  # op de basis onder het symbool
+	# op de basis onder het symbool; grondeenheden iets lager dan de EWR erboven, zodat de teksten
+	# elkaar niet raken
+	label.offset = Vector2(0, 40 if parked_at != null else -44)
+	# Grondeenheden zetten hun label altijd onder het symbool; de EWR houdt de zijne boven.
+	if kind in [Kind.TANK, Kind.SAM]:
+		label.offset.y = 64.0
+	elif kind == Kind.EWR:
+		label.offset.y = -52.0
 
 
 ## De radar volgt de staande order: altijd aan, altijd uit, of alleen aan bij contact in de buurt.
