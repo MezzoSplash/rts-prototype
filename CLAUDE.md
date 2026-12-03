@@ -12,6 +12,7 @@ Het volledige ontwerp staat in `docs/design-document.md`. De levende versie staa
 
 - **Ware verhoudingen.** Afstanden, snelheden en groottes kloppen zo veel mogelijk met het echt. Geen gekrompen kaarten; een theater is een uitsnede van 600 tot 1000 km op ware schaal.
 - **Je ziet alles bewegen.** Echte modellen die rijden, varen en vliegen, zoals in WarCommand op Roblox. Niet abstract zoals Hearts of Iron, waar tellers van vak naar vak springen.
+- **Modellen op het beeld:** simulatie, afstanden en bereiken blijven op ware schaal, maar de tekening van een model mag op het beeld nooit kleiner worden dan 28 px (`Unit.MIN_MODEL_PX`). Zoom je dichterbij, dan verdwijnt het icoon en toont de eenheid het model vergroot, gedraaid in de bewegingsrichting. Alleen het beeld wordt vergroot, nooit de simulatie.
 - **Realistisch maar met simpele getallen.** Snelheid en bereik in echte, afgeronde waarden; zichtbaarheid en taaiheid als cijfer 1 tot 10.
 - **De voldoening komt uit slimme strategische keuzes**, niet uit snel klikken.
 - **Multiplayer zonder pauze.** Eenheden handelen zelf binnen staande orders; waarschuwingen met aftelling geven reactietijd.

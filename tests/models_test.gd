@@ -41,6 +41,9 @@ func _ready() -> void:
 			"  en de maat klopt: %.0f m over de langste kant" % langste)
 		holder.free()
 
+	# De minimale beeldgrootte: zonder die drempel ziet de speler de modellen op ware schaal nooit.
+	_ok(Unit.MIN_MODEL_PX == 28.0, "de minimale beeldgrootte van een model is 28 px")
+
 	print("--- modelstest: %d checks, %d failures ---" % [checks, fails])
 	print("MODELSTEST: %s" % ("OK" if fails == 0 else "FAILED"))
 	get_tree().quit(0 if fails == 0 else 1)
